@@ -1340,7 +1340,7 @@ static void forth(void){
         print("ok> ");
         do{
             flush_out();
-            if(io(63,0,&c,1)!=1){c=0;continue;}
+            if(io(63,0,&c,1)!=1){if(visitor)call5(93,0,0,0,0,0);c=0;continue;}
             if(c=='\n'||c=='\r')break;
             if(len<255)buf[len++]=c;
         }while(1);

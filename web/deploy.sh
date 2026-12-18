@@ -6,6 +6,8 @@ target=${QUADRF_HOST:?Set QUADRF_HOST in site.env. See site.env.example}
 dash=${QUADRF_DASH:?Set QUADRF_DASH in site.env}
 lan=${QUADRF_LAN:?Set QUADRF_LAN in site.env}
 [[ $dash =~ ^[0-9.]+:[0-9]+$ && $lan =~ ^[0-9.]+/[0-9]+$ ]]
+guest=${QUADRF_GUEST:-}
+[[ -z $guest || $guest =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
 sha256sum -c results/linux-tested.sha256
 dep=build/browser/node_modules/@xterm/xterm
 if [[ ! -f $dep/lib/xterm.js ]]; then
@@ -30,6 +32,7 @@ dir=$(remote 'mktemp -d /tmp/quad-console.XXXXXXXX')
 tar cf - demo/{mandelbrot,life,life32,lifebig,cpu}.fs web/{dashboard.py,index.html,style.css,app.js} board/test-pi.sh linux/{boot.trace,server.c,dense.h,guard.py,prepare-pi.sh,load.tcl,load-next.tcl} \
     build/{Image,fw_jump.bin,quad.dtb,root.cpio,linux/top.svf,linux/SHA256SUMS} | remote "tar xf - -C $dir"
 tar cf - -C "$dep/lib" xterm.js -C "$PWD/$dep/css" xterm.css -C "$PWD/$dep" LICENSE | remote "tar xf - -C $dir/web"
+if [[ -n $guest ]]; then remote "echo $guest >$dir/build/guest-address"; fi
 remote "cd $dir && bash linux/prepare-pi.sh &&
     sudo -n systemd-run --quiet --collect --unit=quadrf-dashboard --uid=\$(id -u) --setenv=QUADRF_DASH=$dash --setenv=QUADRF_LAN=$lan --working-directory=$dir /usr/bin/python3 web/dashboard.py &&
     sleep 1 && systemctl is-active --quiet quadrf-dashboard && echo http://$dash/"

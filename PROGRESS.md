@@ -820,3 +820,42 @@ Server instruments (kept): histograms of request arrival → rows painted, and r
 - BUSY test, no flags, exit 0: interpreted Mandelbrot 7.90 s, loop 2.96 s, suspend/reload passes.
 - BUSY test on the dense fallback with the new outgoing frame, exit 0: Mandelbrot 8.63 s, loop 3.21 s. The old pulse format is not retested.
 - The owner: memory link is far enough; next is SSH. Plan: an interrupt from the Pi, a guest network driver over device requests, a network endpoint in the memory server, then dropbear with entropy and a clock from the Pi.
+
+## 2026-12-18 — SSH into the guest
+
+The owner: the memory link is far enough; get SSH working. No FPGA change was needed.
+
+- **Design:** the network rides on the disk's device requests. A block number with its top bit set marks a request as the network's: op 1 = the Pi writes the next waiting packet into a guest page, op 2 = the Pi reads a packet from a guest page, op 3 = no page (0 magic word, 1 random word, 2 Unix time, 3 is a packet waiting). Packets are bare IPv4.
+- **Guest** (`sw/qr_net.c`, new): interface `qr0`, point to point, no ARP. The Pi cannot interrupt the guest, so the driver asks "is a packet waiting" on every timer tick and fetches only when one is. At start it seeds the kernel's entropy pool with 16 random words from the Pi and sets the clock. It registers nothing unless the Pi answers the magic word, so the simulator and an old server are unaffected.
+- **Pi** (`linux/server.c`): a tunnel device `qr0`, 10.118.0.1 with the guest at 10.118.0.2, made when the server starts and gone when it exits. `build/nonet` switches it off. Non-IPv4 packets are dropped.
+- **Kernel:** NET, INET, UNIX98_PTYS; no IPv6. Image 2.52 MB → 3.44 MB.
+- **Userland:** dropbear 2024.86 (`sw/dropbear.sh`, new): key login only, curve25519, ed25519, chacha20-poly1305; 214 KB static. Busybox gains ifconfig, ping, kill, chmod. `/etc/rc` runs from init before its prompt: mounts devpts, brings up `qr0`, starts dropbear. Root's home is `/root`. Root filesystem 570 KB; limit raised from 512 KiB to 1 MiB (server, simulator, device tree).
+- **Keys:** the host key is made once on the build host and kept in its build folder. Allowed logins come from `keys/guest_authorized_keys` on the developer's machine (ignored by git), copied to the build host's build folder.
+- **Three faults on the way:** dropbear has no `-s` or `-E` when password login and syslog are compiled out; and it refused the key because `/` in the initramfs is world-writable, hence `/root`.
+- **Measured on the board:**
+  - ping from the Pi: 0% loss, 35–72 ms; ping from the guest: 2.4 ms;
+  - SSH connect through the Pi: 12–13 s; a command on an open connection: 2.2 s;
+  - transfer over SSH: 19–24 KiB/s each way;
+  - the disk mounts and reads over SSH; the clock is right.
+- **Cost of polling:** with a fetch on every tick, idle fills went from about 430 to 1,018 a second and Mandelbrot from 7.7–7.9 to 8.2–8.4 s (each fetch walks a page in the FPGA cache and flushes the CPU's data cache). With the cheap question first: idle 821 fills a second, Mandelbrot 7.91–8.16 s, loop 3.21 s. BUSY test exit 0 with suspend/reload.
+- **Boot profile** re-recorded for the new kernel (`linux/boot.trace`). Session ready in about 22 s by a 2 s poll.
+- **Not done:** an interrupt from the Pi (would remove the polling cost and the 35–72 ms inbound delay); routing the guest beyond the Pi; Forth CPU, Life 32 and disk-write tests on the networked kernel. Nothing committed since `0a544c0`.
+
+## 2026-12-18 — The guest on the Pi's network; Forth as a command
+
+The owner: make it transparent, give the guest an address on the Pi's own subnet; and run Forth from a shell.
+
+- **Address:** optional `QUADRF_GUEST` in `site.env`; `web/deploy.sh` writes it to `build/guest-address` on the Pi. The server then routes that address to the tunnel, answers ARP for it on the Pi's interface (proxy neighbour entry) and switches forwarding on for that interface and the tunnel only, not system-wide (the Pi also runs a wireless network). At exit it removes the entry and restores forwarding. Without the setting it is 10.118.0.2 from the Pi only, as before.
+- **Guest:** the driver asks the Pi for both addresses (op 3, 4 = guest's, 5 = the Pi's) and shows them in `/proc/qr_net`; `/etc/rc` configures `qr0` from that and adds a default route. Busybox gains `route`.
+- **Forth:** `/bin/forth` is a link to `/init`; when not PID 1 it runs only the Forth and ends at `bye` or end of input.
+- **Measured from the developer's machine, no jump host:** ping 0% loss; SSH login with the owner's own key works, 22 s for a login running six commands; from the guest, ping to the router and to a public address works; `printf ... | ssh root@<guest> forth` prints 49 and 5 with the fabric online and leaves no process behind.
+- **Not done:** DNS in the guest; suspend/reload and the other board tests on this build; exit-time undo of the Pi's network settings not checked. Nothing committed since `0a544c0`.
+
+## 2026-12-18 — DNS and more commands in the guest
+
+- **DNS:** the Pi passes the first non-local name server from its own `/etc/resolv.conf` (op 3, 6; third field of `/proc/qr_net`); `/etc/rc` writes the guest's `/etc/resolv.conf`.
+- **Busybox:** vi, wget, nc, httpd, top, awk, sed, tar, gzip, gunzip, nslookup. Root filesystem 695 KB of the 1 MiB limit; about 25 MB of RAM free after boot.
+- `sw/busybox.sh`: the config step now answers numeric options with their defaults; with no input it stopped at vi's screen width.
+- **Checked over SSH at the LAN address:** nslookup resolves a public name; wget fetches a page by name; awk and sed run; the others are present, not exercised.
+- **Checked on the Pi after Stop & restore:** no proxy neighbour entry left, forwarding back to 0, tunnel gone.
+- **Not done:** DHCP (the link carries bare IP, no Ethernet, so a DHCP broadcast has nowhere to go); `cut` is missing; suspend/reload on this build. Nothing committed since `0a544c0`.

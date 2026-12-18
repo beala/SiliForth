@@ -18,6 +18,8 @@ cp sw/qr_fabric.c linux-6.12/drivers/char/qr_fabric.c
 grep -q "qr_fabric.o" linux-6.12/drivers/char/Makefile || echo "obj-y += qr_fabric.o" >>linux-6.12/drivers/char/Makefile
 cp sw/qr_disk.c linux-6.12/drivers/block/qr_disk.c
 grep -q "qr_disk.o" linux-6.12/drivers/block/Makefile || echo "obj-y += qr_disk.o" >>linux-6.12/drivers/block/Makefile
+cp sw/qr_net.c linux-6.12/drivers/block/qr_net.c
+grep -q "qr_net.o" linux-6.12/drivers/block/Makefile || echo "obj-y += qr_net.o" >>linux-6.12/drivers/block/Makefile
 # Timer ticks a second. Linux offers 100 at the least, and each tick evicts
 # about a third of the 64 KiB cache, so a lower rate is patched in here.
 sed -i "s/default [0-9]* if HZ_100/default ${KERNEL_HZ:-100} if HZ_100/" linux-6.12/kernel/Kconfig.hz

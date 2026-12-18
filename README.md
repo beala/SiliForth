@@ -250,6 +250,26 @@ sync
 - Run `sync` before stopping a session. Linux holds file data until then.
 - After boot the Pi also learns which lines follow which and sends them ahead. That cut link round trips by 15 to 33% and time by 4 to 9%.
 
+## Network and SSH
+
+The guest has a network interface, `qr0`, whose other end is a tunnel device
+on the Pi. It needs no FPGA logic of its own. A packet is a page of guest
+memory, and guest memory lives on the Pi, so the Pi copies packets in and out
+by itself using the same two requests as the disk. The guest asks for waiting
+packets on its timer tick.
+
+Set `QUADRF_GUEST` in `site.env` to an unused address on the Pi's network and
+the guest appears there: the Pi answers for that address and forwards. A small
+SSH server (dropbear, key login only) starts at boot:
+
+    ssh root@<address>
+    echo '2 3 + .' | ssh root@<address> forth
+
+Without the setting, only the Pi can reach the guest, at 10.118.0.2. Put the
+public keys that may log in into `keys/guest_authorized_keys` before building
+the root filesystem. Connecting takes about 12 seconds on the 40 MHz CPU, and
+transfers run at about 20 KiB/s.
+
 ## Factory safeguards
 
 The wrapper is specific to this initialized QuadRF 25F and its existing factory installation. Consult the [Rev 3.5 schematic](https://scalerf.com/docs/QuadRF_schematics.pdf) and [QuadRF sources](https://github.com/ScaleRF/QuadRF). The RF standby sequence, cooling guard and inactive pin assignments are adapted from the sibling slot/fpga/quadrf project. The transceiver enable is strapped high. **Never cold-start the test image or send the DSI pattern into stock SDR logic.** Use the wrapper from a trusted directory with the matching, freshly built SRAM SVF. Do not install a custom image at boot.

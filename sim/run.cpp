@@ -18,7 +18,7 @@ int main(int argc,char **argv) {
     FILE *trace = getenv("TRACE") ? fopen(getenv("TRACE"), "wb") : nullptr;
     load("build/fw_jump.bin",0xf00000,1<<20);
     load("build/Image",0,0xef0000);
-    load("build/root.cpio",0x1000000,524288);
+    load("build/root.cpio",0x1000000,1048576);
     load("build/quad.dtb",0xef0000,65536);
     // An optional disk image, for device requests. The Pi's part is played
     // here: copy a block to or from a guest page and answer at once.

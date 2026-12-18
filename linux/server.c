@@ -1,6 +1,10 @@
 // Private backing memory. Each CSI frame contains 16 victim fragments
 // and a command. Overwrite only the active QuadRF DSI scanout during test.
 #define _GNU_SOURCE
+#include <linux/if.h>
+#include <linux/if_tun.h>
+#include <sys/random.h>
+#include <arpa/inet.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +38,99 @@ static int dense, probing, clocked, clocked_probe, wide, pages, page_reply;
 static unsigned serving[64], turning[64];
 static uint64_t painted;
 static int spin;
+// The guest's network link: a tunnel device here, 10.118.0.1 with the guest
+// at 10.118.0.2. Packets are bare IP. Device requests with the top bit of
+// the block number set are for it (sw/qr_net.c).
+static int tunnel=-1;
+static unsigned sent_packets, taken_packets;
+// The guest's address and ours, in network byte order, as the guest asks.
+static u32 guest_ip, pi_ip, names_ip;
+static char guest_text[16], lan_dev[16];
+static int forwarded;
+// With an address of the Pi's own network in build/guest-address, the guest
+// appears on that network: the Pi answers for the address there and passes
+// its packets on. Without one, only the Pi can reach the guest, at 10.118.0.2.
+static void open_tunnel(void){
+    struct ifreq ifr={0};
+    char line[256], command[512], pi_text[16]="10.118.0.1";
+    int fd=open("/dev/net/tun",O_RDWR|O_NONBLOCK);
+    if(fd<0)return;
+    ifr.ifr_flags=IFF_TUN|IFF_NO_PI;
+    strcpy(ifr.ifr_name,"qr0");
+    if(ioctl(fd,TUNSETIFF,&ifr)){close(fd);return;}
+    strcpy(guest_text,"10.118.0.2");
+    FILE *f=fopen("build/guest-address","r");
+    if(f){
+        char want[16]="";
+        struct in_addr a;
+        if(fscanf(f,"%15[0-9.]",want)==1 && inet_pton(AF_INET,want,&a)==1){
+            // Which of our interfaces reaches that address, and from where.
+            snprintf(command,sizeof command,"ip -o route get %s",want);
+            FILE *p=popen(command,"r");
+            if(p && fgets(line,sizeof line,p)){
+                char *d=strstr(line," dev "), *s=strstr(line," src ");
+                if(d && s && !strstr(line," via ") && sscanf(d," dev %15s",lan_dev)==1 && sscanf(s," src %15[0-9.]",pi_text)==1)
+                    strcpy(guest_text,want);
+                else lan_dev[0]=0;
+            }
+            if(p)pclose(p);
+        }
+        fclose(f);
+    }
+    if(lan_dev[0])
+        // Forwarding is switched on for these two interfaces only.
+        snprintf(command,sizeof command,
+            "ip link set qr0 up && ip route add %s/32 dev qr0 && ip neigh replace proxy %s dev %s && "
+            "echo 1 >/proc/sys/net/ipv4/conf/qr0/forwarding && echo 1 >/proc/sys/net/ipv4/conf/%s/forwarding",
+            guest_text,guest_text,lan_dev,lan_dev);
+    else snprintf(command,sizeof command,"ip addr add %s peer %s dev qr0 && ip link set qr0 up",pi_text,guest_text);
+    if(lan_dev[0]){
+        snprintf(line,sizeof line,"/proc/sys/net/ipv4/conf/%s/forwarding",lan_dev);
+        FILE *was=fopen(line,"r");
+        forwarded=was && fgetc(was)=='1';
+        if(was)fclose(was);
+    }
+    if(system(command)){close(fd);lan_dev[0]=0;return;}
+    inet_pton(AF_INET,guest_text,&guest_ip);
+    inet_pton(AF_INET,pi_text,&pi_ip);
+    // The guest uses our name server, unless that is a local one it cannot reach.
+    names_ip=pi_ip;
+    FILE *r=fopen("/etc/resolv.conf","r");
+    while(r && fgets(line,sizeof line,r)){
+        char text[16];
+        struct in_addr a;
+        if(sscanf(line,"nameserver %15[0-9.]",text)==1 && inet_pton(AF_INET,text,&a)==1 && (ntohl(a.s_addr)>>24)!=127){names_ip=a.s_addr;break;}
+    }
+    if(r)fclose(r);
+    fprintf(stderr,"guest network address %s%s\n",guest_text,lan_dev[0] ? " on the Pi's network" : ", from the Pi only");
+    tunnel=fd;
+}
+// Leave the Pi's network as it was. The tunnel and its route go by themselves.
+static void close_tunnel(void){
+    char command[256];
+    if(!lan_dev[0])return;
+    snprintf(command,sizeof command,"ip neigh del proxy %s dev %s;%s%s%s",guest_text,lan_dev,
+        forwarded ? "" : " echo 0 >/proc/sys/net/ipv4/conf/",forwarded ? "" : lan_dev,forwarded ? "" : "/forwarding");
+    if(system(command))fprintf(stderr,"could not undo the guest's network address\n");
+}
+// For the guest's entropy pool: it has no source of its own.
+static u32 fresh_random(void){
+    u32 v=0;
+    if(getrandom(&v,sizeof v,0)!=sizeof v){perror("getrandom");exit(1);}
+    return v;
+}
+// One packet is held here between the guest asking whether any waits and
+// asking for it. Anything but IPv4 is dropped: the guest speaks nothing else.
+static u8 held[2048];
+static int held_size;
+static int packet_waiting(void){
+    while(!held_size){
+        ssize_t n=read(tunnel,held,sizeof held);
+        if(n<=0)return 0;
+        if(n>=20 && held[0]>>4==4)held_size=n;
+    }
+    return 1;
+}
 // build/sweep: paint the first reply row at a different distance from the
 // estimated scan row each second, and time the next request for each.
 static int sweeping, lead=-5, lead_at;
@@ -422,6 +519,7 @@ int main(int argc,char **argv){
     clocked=dense && access("build/dense",F_OK)!=0;
     wide=clocked && access("build/narrow",F_OK)!=0;
     spin=!access("build/spin",F_OK);
+    if(access("build/nonet",F_OK))open_tunnel();
     sweeping=!access("build/sweep",F_OK);
     pages=wide && !access("build/pages",F_OK);
     unsigned page_count=0;
@@ -480,7 +578,7 @@ int main(int argc,char **argv){
     load("build/Image",0,0xef0000);
     load("build/quad.dtb",0xef0000,65536);
     load("build/fw_jump.bin",0xf00000,1<<20);
-    load("build/root.cpio",0x1000000,524288);
+    load("build/root.cpio",0x1000000,1048576);
     signal(SIGTERM,on_signal);signal(SIGINT,on_signal);signal(SIGHUP,on_signal);
     int fd=open("/dev/csi_stream0",O_RDONLY|O_NONBLOCK);
     if(fd<0)die("open CSI");
@@ -617,7 +715,25 @@ int main(int argc,char **argv){
             unsigned op=cmd>>24&15, page=cmd&0x7fff;
             unsigned long long at=(unsigned long long)evict*4096;
             u32 status=~0u;
-            if(op==3)status=disk_size/4096;
+            if(evict>>31){
+                // The network link. With no tunnel the guest gets no magic
+                // word and leaves the link alone.
+                u32 what=evict&0x7fffffff;
+                status=0;
+                if(tunnel<0);
+                else if(op==3)status=what==0 ? 0x716e6574u : what==2 ? (u32)time(0) : what==3 ? (u32)packet_waiting() : what==4 ? guest_ip : what==5 ? pi_ip : what==6 ? names_ip : fresh_random();
+                else if(op==1 && page<SIZE/4096){
+                    if(packet_waiting()){
+                        memcpy(ram+page*4096u,held,held_size);
+                        status=held_size;held_size=0;sent_packets++;
+                        if(packet_waiting())status|=1u<<31;
+                    }
+                }else if(op==2 && page<SIZE/4096 && what<=2048){
+                    if(write(tunnel,ram+page*4096u,what)==(ssize_t)what)taken_packets++;
+                    if(packet_waiting())status|=1u<<31;
+                }
+            }
+            else if(op==3)status=disk_size/4096;
             else if(disk && at+4096<=disk_size && page<SIZE/4096){
                 if(op==1){memcpy(ram+page*4096u,disk+at,4096);status=0;}
                 if(op==2){memcpy(disk+at,ram+page*4096u,4096);disk_dirty=1;status=0;}
@@ -833,6 +949,8 @@ int main(int argc,char **argv){
         }
     }
     fprintf(stderr,"device requests=%u\n",requests);
+    if(tunnel>=0)fprintf(stderr,"network packets: %u to the guest, %u from it\n",sent_packets,taken_packets);
+    close_tunnel();
     for(int k=0;k<8 && sweeping;k++){
         fprintf(stderr,"first row %d from the scan, next request in 4 us steps:",leads[k]);
         for(int i=0;i<64;i++)fprintf(stderr," %u",waits[k][i]);

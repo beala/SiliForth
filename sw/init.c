@@ -57,6 +57,9 @@ void *memcpy(void *to,const void *from,unsigned long n) {
     while(n--) *d++=*f++;
     return to;
 }
+// Set when this program was started as the command "forth", not as PID 1:
+// then the end of its input ends it.
+static int visitor;
 #include "forth.h"
 // Terminal echo, turned off while a hidden reply is expected.
 static void echo(int on) {
@@ -91,7 +94,27 @@ asm(".text\n.global _start\n_start:\n"
     "j init_main\n");
 void init_main(void) {
 #ifdef BUSYBOX
+    // /bin/forth is this same program. From a shell it is only the Forth.
+    if(call5(172,0,0,0,0,0)!=1) {
+        visitor=1;
+        forth();
+        call5(93,0,0,0,0,0);
+    }
     call5(40,(long)"proc",(long)"/proc",(long)"proc",0,0);
+    // Bring up the network and the SSH server, if the Pi offers a link.
+    {
+        int pid=call5(220,17,0,0,0,0);
+        if(!pid) {
+            static char *args[]={"sh","/etc/rc",0};
+            static char *env[]={"PATH=/bin","HOME=/",0};
+            call5(221,(long)"/bin/sh",(long)args,(long)env,0,0);
+            call5(93,127,0,0,0,0);
+        } else if(pid>0) {
+            long info[32];
+            int rc;
+            do rc=call5(95,1,pid,(long)info,4,0); while(rc==-4);
+        }
+    }
 #endif
     print("QuadRF RV32 Linux\n");
     for (;;) {
