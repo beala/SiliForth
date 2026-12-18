@@ -1360,7 +1360,7 @@ static void forth(void){
                 if(!name||len>23||reg_count==4||nwords==64||here==CODE||
                    lookup(name)>=0||primitive(name)>=0||parse(name,&v)||
                    same(name,"register")||same(name,"halt")||same(name,";")||same(name,":")||
-                   same(name,"bye")||same(name,"words")||same(name,"clear")||same(name,"software")||
+                   same(name,"bye")||same(name,"words")||same(name,"clear")||same(name,"software")||same(name,"reset")||
                    same(name,"native")||same(name,"verify")||same(name,"load")||same(name,"run")||same(name,"bench")||same(name,"circuit")||
                    same(name,"accelerate")||same(name,"see")||same(name,"freeze")||same(name,".s")||same(name,".")){
                     print("Invalid register or no slots left\n");break;
@@ -1374,11 +1374,21 @@ static void forth(void){
                 if(!define(&line)){print("Invalid definition or dictionary full\n");break;}
             }else if(same(p,"words")){
                 for(int i=1;i<OPS;i++)if(i!=LIT&&i!=SELECT){print(names[i]);print(" ");}
-                print("register halt . .s clear software\n");
+                print("register halt . .s clear software reset\n");
                 for(int i=0;i<nwords;i++){print(dict[i].name);print(" ");}
                 print("\n");
             }else if(same(p,"clear"))sp=0;
             else if(same(p,"software")){save_bank();active=frozen=-1;}
+            else if(same(p,"reset")){
+                // Forget every word and register. A frozen circuit stays in
+                // the FPGA, stopped and unreachable, until the next freeze.
+                save_bank();active=frozen=pending=-1;frozen_sign=pending_sign=0;
+                made=(struct circuit){0};
+                nwords=here=reg_count=sp=0;
+                for(int i=0;i<4;i++)bank[i]=0;
+                for(int i=0;i<LOCAL;i++)local[i]=0;
+                print("Forgot every word and register\n");
+            }
             else if(same(p,"native")){
                 // x y native: ask the generated circuit directly,
                 // whatever the dictionary says now.

@@ -123,6 +123,23 @@ The guest's 320x240 display is part of coprocessor memory. Cell 1048576 + x + 32
 
 [demo/draw.fs](demo/draw.fs) has this and `paint`, a machine that draws the Mandelbrot set a pixel per unit of `fuel`. Frozen, it paints about two frames a second. Multiply by constants with shifts in a word you mean to freeze: the FPGA has multiplier blocks to spare for only three 32-bit products.
 
+
+### Sound
+
+The dashboard's **Listen** button plays a ring of samples that is also part of coprocessor memory.
+
+| Cell | Meaning |
+|---|---|
+| 1179648 | How many samples have been written so far. It only counts up |
+| 1179649 | Sample rate, 8000 to 48000. Anything else plays at 16000 |
+| 1212416 + (k and 32767) | Sample k, a signed 16-bit value |
+
+- Write the samples first and then the count. The browser plays what a count covers, about a second after you store it.
+- Nothing slows a producer down or waits for it. Stay ahead of playback, and no more than 32,768 samples ahead. A frozen machine with `fuel` does both: `32000 ring` is two seconds.
+- A count that goes backwards is taken as a fresh start.
+
+`demo/sound.fs` is a bell: `strike` sets eleven modes going, `bell` is the machine that steps them and writes samples, `32000 ring` strikes and lets it play, and `4000 play` does the same in the interpreter, too slowly to listen to as it goes.
+
 ### Local memory
 
 512 cells that belong to one frozen machine and sit inside its circuit, a clock away instead of a trip through the cache. Software keeps them until a machine that uses them is frozen, then they move into the FPGA with it, like registers. A CPU's stacks belong here.
@@ -172,6 +189,7 @@ Typed at the prompt, not inside definitions.
 | `load NAME` | Translate a word for the Forth CPU and hand it the stack. See below |
 | `run NAME` | `load`, then run it on the CPU and bring back the stack and the output |
 | `software` | Stop using hardware for both the routed and the frozen word |
+| `reset` | Forget every word and register, zero the local cells and empty the stack. A frozen circuit is stopped first and stays unused in the FPGA until the next `freeze` |
 | `bye` | Return to `qr>` |
 
 ## accelerate

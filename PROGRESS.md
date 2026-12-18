@@ -905,3 +905,36 @@ The owner: Forth drawing words first, then a Linux console on the display.
 - **Boot:** first prompt 21.7 s on this build against 19.5 s before the console.
 - **Not done:** suspend/reload, the Forth CPU and Life tests on this kernel; the mouse; more than 53 columns (a 480x320 display would give 80). Not committed.
 - README reworked around the display: a highlight, a row in the results table, its own section with both screenshots, and detail sections for painting and for the display and keyboard. Committed and pushed with the display, console and painter work.
+
+## 2026-12-18 — Display glitches: a stale picture, not corrupt memory
+
+The owner saw stray pixels on the display console (an underline left under a `+`, a bar over an `o`, dots between two words) and asked whether memory was being corrupted past the checksum.
+
+- **Checked on the running session:** the guest's own read of `/dev/fb0` (over SSH) and the Pi's copy were identical, 0 of 76,800 pixels different, and the picture was clean. The glitches had gone by themselves.
+- **Then typed ten letters through the dashboard and watched the Pi's copy for 40 s with nothing else touching the guest:** the letters arrived within 0.5 s, but the cursor's blink, which the guest writes several times a second, reached the Pi at irregular gaps of up to 5 to 6 s.
+- **Conclusion:** the dashboard draws the Pi's copy, and a small change can sit in the FPGA's cache for seconds until its line is evicted. Every glitch in the screenshot was old pixels not yet replaced, which is what that looks like. Not proven for that exact screenshot, since it had cleared before I looked. Earlier full-screen tests hid this because 307 KB of writes push everything through a 64 KiB cache.
+- **Fix written, kernel built on the build host, not yet deployed or tested** (a session was in use): the dashboard marks `build/display.seen` each time it serves the picture; while that is fresh the Pi sets bit 2 of the once-a-tick answer, and the guest then asks for two display pages a tick to have their dirty lines sent home (op 2 with a marker, no data). A full sweep of 75 pages takes about 0.4 s. Costs nothing when nobody is watching; cost while watching not yet measured.
+- **Fix deployed and measured:** with the Display tab polled, the cursor's blink now reaches the Pi typically 0.2 s apart, 0.8 s at worst (was up to 5 to 6 s). A 40,000-pass shell loop took 232750 and 264515 ms with nobody watching, 233231 and 277540 ms while watched. Not committed.
+- **Cost of the fix not resolved by that test:** the two runs of each case differ from each other by 13 to 19%, more than the cases differ (233 and 265 s unwatched, 233 and 278 s watched). So it is not large, and no closer than that.
+- **Unexplained:** that loop is 5.8 ms a pass, far slower than expected of a shell loop at 40 MHz. Not investigated.
+
+## 2026-12-18 — `reset`: forget every word and register
+
+- The owner hit "no slots left" loading big Life after the CPU demo: both want all four registers and nothing could forget definitions.
+- New prompt word `reset`: stops a running frozen machine, drops every word and register, zeroes the register bank and local cells, empties the stack, and disowns the frozen circuit (it stays in the FPGA unused until the next freeze). `reset` is refused as a register name. Documented in FORTH.md.
+- Host: `sim/forth.sh` passes; after `cpu.fs`, `reset` then four new registers and a new word work, and `pc` is unknown.
+- Board (new session): loaded `cpu.fs`, `reset`, loaded `lifebig.fs` with no slot error; `words` lists only Life's words.
+- Not tested: `reset` after a real freeze on the board, and suspend/reload after a reset. No dashboard button yet. Not committed.
+
+## 2026-12-18 — Sound: a sample ring in coprocessor memory, and a frozen bell
+
+- The owner asked for an audio interface. Built like the display: no FPGA change, sound is guest memory the Pi already holds, and the dashboard plays it in the browser.
+- Layout: count of samples written at cell 1179648 (0x45480000), sample rate in the next cell, ring of 32,768 one-cell samples from cell 1212416 (0x454a0000). `build/display.ram` on the Pi grew to 1 MiB to cover it.
+- Dashboard: `/audio` gives count and rate, `/audio?from=A&to=B` gives samples, and marks `build/audio.seen`. New **Listen** button plays through Web Audio; it plays what a count covers 0.5 s after first seeing it, and starts 0.4 s late after silence so pieces join.
+- Guest: the tick's waiting bits gained bit 3 (someone is listening); the driver then sends home the count's page and 2 of the ring's 32 pages each tick. Kernel rebuilt.
+- `demo/sound.fs`: Risset's 11-mode bell on A 440 by modal synthesis. A pass of the machine does half a mode (one multiply, one local store); states in local cells, coefficients and decay shifts in code memory; registers h, acc, n, fuel. Sound button row added.
+- Host: 400 software samples match a Python model of the same arithmetic; `freeze bell` accepted (40 gates, 7 blocks).
+- Board, software: `400 play`, the Pi's copy matched the model, 0 of 400 different.
+- Board, frozen: 168 s, "Frozen bell: 64/64 passes match software". `32000 ring` reached the Pi in about 0.4 s (about 80,000 samples a second); 0 of 32,000 samples differ from the model. Saved as `results/bell.wav`.
+- Browser (headless Chromium): Listen then Ring twice handed 64,000 samples to Web Audio, 0 different. First version left a 0.11 s gap after the first 46 ms piece; after the 0.4 s start delay the pieces are contiguous.
+- Not done: nobody has listened with ears yet (the browser test counts samples, it has no speakers). No pacing, so only strikes of up to two seconds, no continuous sound. Cost of the listening sweep on guest speed not measured. Suspend/reload with the bell not tested. Not committed.

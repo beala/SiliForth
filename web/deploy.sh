@@ -29,7 +29,7 @@ fi
 remote 'sudo -n systemctl stop quadrf-dashboard.service 2>/dev/null || true'
 dir=$(remote 'mktemp -d /tmp/quad-console.XXXXXXXX')
 [[ $dir =~ ^/tmp/quad-console\.[[:alnum:]]{8}$ ]]
-tar cf - demo/{mandelbrot,life,life32,lifebig,cpu,draw}.fs web/{dashboard.py,index.html,style.css,app.js} board/test-pi.sh linux/{boot.trace,server.c,dense.h,guard.py,prepare-pi.sh,load.tcl,load-next.tcl} \
+tar cf - demo/{mandelbrot,life,life32,lifebig,cpu,draw,sound}.fs web/{dashboard.py,index.html,style.css,app.js} board/test-pi.sh linux/{boot.trace,server.c,dense.h,guard.py,prepare-pi.sh,load.tcl,load-next.tcl} \
     build/{Image,fw_jump.bin,quad.dtb,root.cpio,linux/top.svf,linux/SHA256SUMS} | remote "tar xf - -C $dir"
 tar cf - -C "$dep/lib" xterm.js -C "$PWD/$dep/css" xterm.css -C "$PWD/$dep" LICENSE | remote "tar xf - -C $dir/web"
 if [[ -n $guest ]]; then remote "echo $guest >$dir/build/guest-address"; fi

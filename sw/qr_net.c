@@ -34,6 +34,13 @@
 #define QN_PI_IP    5           // the Pi's own address
 #define QN_NAMES_IP 6           // the name server the Pi uses
 #define QN_KEY      7           // the next key typed in the dashboard, or 0
+#define QN_SYNC     0x7ffffff0u // with QN_TAKE: only send the page's lines home
+// The display (sw/quad.dts), as page frames of Pi memory.
+#define QN_SCREEN   ((0x45400000 - 0x40000000) >> 12)
+#define QN_SCREEN_PAGES 75
+#define QN_SOUND    (QN_SCREEN + 128)   // the count of samples written
+#define QN_RING     (QN_SOUND + 32)     // then a ring of 32 pages of samples
+#define QN_RING_PAGES 32
 #define QN_MORE    0x80000000u
 
 static void __iomem *qn_reg;
@@ -86,12 +93,42 @@ static void qn_receive(void)
         netif_rx(skb);
     } while ((answer & QN_MORE) && --budget);
 }
+// Have the FPGA's cache send one page's changed lines home to the Pi.
+static void qn_home(u32 page)
+{
+    unsigned long flags;
+
+    local_irq_save(flags);
+    writel(QN_OURS | QN_SYNC, qn_reg);
+    writel(page, qn_reg + 4);
+    writel(QN_TAKE, qn_reg + 8);
+    readl(qn_reg + 8);
+    local_irq_restore(flags);
+}
 static void qn_tick(struct timer_list *t)
 {
     // Asking costs one exchange. Fetching would also make the FPGA walk
     // the page and us flush our data cache, so only fetch when it pays.
     u32 waiting = qn_ask(QN_ASK, QN_WAITING, NULL), key;
-    int budget = 16;
+    static unsigned int screen_page, ring_page;
+    int budget = 16, i;
+
+    // Someone is looking at the display in the dashboard, which shows the
+    // Pi's copy. A pixel we changed can sit in the FPGA's cache for seconds,
+    // so walk the display two pages a tick and have their lines sent home.
+    for (i = 0; (waiting & 4) && i < 2; i++) {
+        qn_home(QN_SCREEN + screen_page);
+        screen_page = (screen_page + 1) % QN_SCREEN_PAGES;
+    }
+    // Someone is listening. Send home the count and two pages of the ring,
+    // so every sample is on the Pi within a fifth of a second of its count.
+    if (waiting & 8) {
+        qn_home(QN_SOUND);
+        for (i = 0; i < 2; i++) {
+            qn_home(QN_RING + ring_page);
+            ring_page = (ring_page + 1) % QN_RING_PAGES;
+        }
+    }
 
     if (waiting & 1)
         qn_receive();

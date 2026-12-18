@@ -123,6 +123,19 @@ static int key_waiting(void){
     if(!key_held && typed>=0 && read(typed,k,2)==2 && k[0] && k[0]<128)key_held=0x80000000u|(k[1]?256:0)|k[0];
     return key_held!=0;
 }
+// Whether someone is looking at the display in the dashboard, which marks
+// this file each time it serves the picture. While they are, the guest
+// sends the display's pixels home from the FPGA's cache as it goes, so the
+// picture here is not left seconds behind.
+static int watched(void){
+    struct stat st;
+    return !stat("build/display.seen",&st) && time(0)-st.st_mtime<=2;
+}
+// The same for sound: the dashboard marks this file while someone listens.
+static int heard(void){
+    struct stat st;
+    return !stat("build/audio.seen",&st) && time(0)-st.st_mtime<=2;
+}
 // For the guest's entropy pool: it has no source of its own.
 static u32 fresh_random(void){
     u32 v=0;
@@ -589,9 +602,12 @@ int main(int argc,char **argv){
     // The guest's display: 320x240 pixels of 32 bits at 0x45400000, in
     // coprocessor memory, so Linux, Forth and frozen machines can all draw.
     // One cell is one pixel. The dashboard draws this file.
+    // The guest's sound follows it at 0x45480000: a count of samples written
+    // and a sample rate, then from 0x454a0000 a ring of 32,768 samples, one
+    // cell each. The dashboard plays them.
     shared=open("build/display.ram",O_RDWR|O_CREAT|O_TRUNC,0644);
-    if(shared<0 || ftruncate(shared,1<<19) ||
-       mmap(ram+0x5400000,1<<19,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,shared,0)==MAP_FAILED)
+    if(shared<0 || ftruncate(shared,1<<20) ||
+       mmap(ram+0x5400000,1<<20,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,shared,0)==MAP_FAILED)
         die("display memory");
     close(shared);
     train();
@@ -741,13 +757,15 @@ int main(int argc,char **argv){
                 u32 what=evict&0x7fffffff;
                 status=0;
                 if(tunnel<0);
-                else if(op==3)status=what==0 ? 0x716e6574u : what==2 ? (u32)time(0) : what==3 ? (u32)packet_waiting()|(u32)key_waiting()<<1 : what==7 ? (key_waiting(),what=key_held,key_held=0,what) : what==4 ? guest_ip : what==5 ? pi_ip : what==6 ? names_ip : fresh_random();
+                else if(op==3)status=what==0 ? 0x716e6574u : what==2 ? (u32)time(0) : what==3 ? (u32)packet_waiting()|(u32)key_waiting()<<1|(u32)watched()<<2|(u32)heard()<<3 : what==7 ? (key_waiting(),what=key_held,key_held=0,what) : what==4 ? guest_ip : what==5 ? pi_ip : what==6 ? names_ip : fresh_random();
                 else if(op==1 && page<SIZE/4096){
                     if(packet_waiting()){
                         memcpy(ram+page*4096u,held,held_size);
                         status=held_size;held_size=0;sent_packets++;
                         if(packet_waiting())status|=1u<<31;
                     }
+                }else if(op==2 && what==0x7ffffff0){
+                    // The guest only wanted this page's lines sent home.
                 }else if(op==2 && page<SIZE/4096 && what<=2048){
                     if(write(tunnel,ram+page*4096u,what)==(ssize_t)what)taken_packets++;
                     if(packet_waiting())status|=1u<<31;

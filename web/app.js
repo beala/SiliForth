@@ -72,6 +72,7 @@ $('life').onclick=()=>define('/life.fs',line=>line.trim() && !line.startsWith('\
 $('life32').onclick=()=>define('/life32.fs',line=>line.trim() && !line.startsWith('\\'))
 $('cpu').onclick=()=>define('/cpu.fs',line=>line.trim() && !line.startsWith('\\'))
 $('draw').onclick=()=>define('/draw.fs',line=>line.trim() && !line.startsWith('\\'))
+$('sound').onclick=()=>define('/sound.fs',line=>line.trim() && !line.startsWith('\\'))
 $('lifebig').onclick=()=>define('/lifebig.fs',line=>line.trim() && !line.startsWith('\\'))
 $('interrupt').onclick=()=>{send('\x03');term.focus()}
 $('action').onclick=async()=>{
@@ -229,6 +230,48 @@ async function drawDisplay(){
   finally{setTimeout(drawDisplay,250)}
 }
 drawDisplay()
+// The guest's sound. Forth or a frozen machine writes samples into a ring in
+// coprocessor memory and then a count of how many it has written. We play
+// what the count covers, half a second after first seeing that count, by
+// when the guest has sent those samples home from the FPGA's cache.
+let sound=null,soundAt=null,soundNext=0,soundSeen=[]
+$('listen').onclick=()=>{
+  if(sound){sound.close();sound=null;$('listen').setAttribute('aria-pressed',false);$('soundInfo').textContent='';return}
+  sound=new AudioContext();soundAt=null;soundSeen=[]
+  $('listen').setAttribute('aria-pressed',true)
+  hear(sound)
+}
+async function hear(mine){
+  if(sound!==mine)return
+  try{
+    const reply=state.active&&await fetch('/audio',{signal:AbortSignal.timeout(4000)})
+    if(reply&&reply.status===200){
+      const [count,said]=new Uint32Array(await reply.arrayBuffer()),rate=said>=8000&&said<=48000?said:16000,now=performance.now()
+      // A count that went backwards is a producer that started again.
+      if(soundAt===null||count<soundAt){soundAt=soundAt===null?count:0;soundSeen=[]}
+      soundSeen.push([now,count])
+      let ready=soundAt
+      while(soundSeen.length&&soundSeen[0][0]<=now-500)ready=soundSeen.shift()[1]
+      if(ready-soundAt>32768)soundAt=ready-32768
+      if(ready>soundAt){
+        const data=await fetch('/audio?from='+soundAt+'&to='+ready,{signal:AbortSignal.timeout(4000)})
+        const cells=new Int32Array(await data.arrayBuffer())
+        if(sound===mine&&cells.length){
+          const buffer=mine.createBuffer(1,cells.length,rate),out=buffer.getChannelData(0)
+          for(let k=0;k<cells.length;k++)out[k]=Math.max(-1,Math.min(1,cells[k]/32768))
+          const node=mine.createBufferSource()
+          node.buffer=buffer;node.connect(mine.destination)
+          // After silence, wait a moment so the samples that follow can join on.
+          if(soundNext<mine.currentTime)soundNext=mine.currentTime+0.4
+          node.start(soundNext);soundNext+=buffer.duration
+          soundAt=ready
+        }
+      }
+      $('soundInfo').textContent=count.toLocaleString()+' samples · '+rate/1000+' kHz'+(mine.currentTime<soundNext?' · playing':'')
+    }
+  }catch(e){}
+  finally{setTimeout(()=>hear(mine),150)}
+}
 // The Life grid, straight from the Pi's copy of coprocessor memory.
 let gridShown=null
 async function drawGrid(){

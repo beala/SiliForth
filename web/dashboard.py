@@ -14,7 +14,7 @@ STATIC = {url: (Path('web/'+name).read_bytes(), mime) for url,name,mime in [
     ('/', 'index.html', 'text/html; charset=utf-8'),('/app.js','app.js','text/javascript'),
     ('/style.css','style.css','text/css'),('/xterm.js','xterm.js','text/javascript'),
     ('/xterm.css','xterm.css','text/css')]}
-for name in ('mandelbrot', 'life', 'life32', 'lifebig', 'cpu', 'draw'):
+for name in ('mandelbrot', 'life', 'life32', 'lifebig', 'cpu', 'draw', 'sound'):
     STATIC['/%s.fs' % name] = (Path('demo/%s.fs' % name).read_bytes(), 'text/plain; charset=utf-8')
 LOCK = threading.Lock()
 MAX = 262144
@@ -171,6 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in STATIC: self.reply(200,*STATIC[self.path])
         elif self.path == '/copro': self.grid()
         elif self.path == '/display': self.display()
+        elif self.path.split('?')[0] == '/audio': self.audio()
         else: self.reply(404)
 
     def grid(self):
@@ -189,12 +190,38 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, head+f.read(128*rows), 'application/octet-stream')
         except OSError: self.reply(204)
 
+    def audio(self):
+        """The guest's sound as the Pi holds it. Without a query: the count
+        of samples written and the sample rate. With ?from=A&to=B: samples
+        A up to B from the ring, one 32-bit cell each. No Linux memory is
+        reachable here."""
+        try:
+            if not machine.active: return self.reply(204)
+            # Tells the memory server someone is listening, so the guest
+            # sends the samples home as they are written.
+            Path('build/audio.seen').touch()
+            query = dict(part.split('=',1) for part in self.path.partition('?')[2].split('&') if '=' in part)
+            with open('build/display.ram','rb') as f:
+                if not query:
+                    f.seek(0x80000)
+                    return self.reply(200, f.read(8), 'application/octet-stream')
+                start, end = int(query['from']), int(query['to'])
+                if not 0 <= end-start <= 32768: return self.reply(400)
+                f.seek(0xa0000)
+                ring = f.read(131072)
+                a, n = 4*(start%32768), 4*(end-start)
+                self.reply(200, (ring+ring)[a:a+n], 'application/octet-stream')
+        except (OSError,ValueError,KeyError): self.reply(204)
+
     def display(self):
         """The guest's display as the Pi holds it: 320x240 pixels, 32 bits
         each. Pixels still in the FPGA's cache show up when they leave it.
         No Linux memory is reachable here."""
         try:
             if not machine.active: return self.reply(204)
+            # Tells the memory server someone is watching, so the guest
+            # keeps the picture here up to date.
+            Path('build/display.seen').touch()
             with open('build/display.ram','rb') as f:
                 self.reply(200, f.read(320*240*4), 'application/octet-stream')
         except OSError: self.reply(204)

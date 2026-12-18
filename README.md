@@ -19,6 +19,7 @@ It runs on a [QuadRF](https://github.com/ScaleRF/QuadRF), an open phased-array r
 - **Game of Life as a coprocessor.** An 8x8 grid runs at about 2 million generations a second next to Linux. A 1024x1024 grid lives in Pi memory and streams through the FPGA ([video](results/lifebig-board.mp4)).
 - **Memory over MIPI.** The FPGA asks for memory by pretending to be a camera, and the Pi answers by drawing bytes on a "display". A cache miss costs about 0.12 ms. The first version took 19 ms.
 - **A screen with nothing plugged in.** The guest has a 320x240 colour display whose pixels are Pi-backed memory, so the browser dashboard just draws them. Linux runs a console on it that you type into from the browser, and a frozen Forth word paints it directly.
+- **A bell you can hear, struck in hardware.** Sound is a ring of samples in the same Pi-backed memory, played by the dashboard's **Listen** button. An 11-mode bell written in Forth freezes into a 40-gate circuit that renders two seconds of sound in 0.4 s ([hear it](results/bell.wav)).
 - **SSH, networking and a disk, with no extra hardware logic.** The guest has an address on your LAN and a persistent 1 GiB disk. `ssh root@<address>` gets a shell; `ssh root@<address> forth` gets the Forth.
 
 ## Synthesizing a new coprocessor on the fly
@@ -54,6 +55,7 @@ The same command scales up. A word with loops and memory becomes a small state m
 | `mandel` | The whole Mandelbrot renderer, loops and output | 1,650 bytes match software |
 | `cpu` | A stack CPU, described in Forth | Mandelbrot in 1.25 s against 7.67 s interpreted |
 | `paint` | A colour Mandelbrot painter for the display | 76,800 pixels about twice a second |
+| `bell` | An 11-mode bell by modal synthesis | 80,000 samples a second, five times faster than it plays |
 
 To be exact about the claim: the CPU written in Forth is a coprocessor. The RISC-V core that runs Linux is ordinary Verilog. It is rebuilt and swapped along with everything else on each freeze, but Forth does not describe it.
 
@@ -100,6 +102,8 @@ There is no video output. The display is 76,800 cells of the memory the Pi alrea
 - **Forth** has it as plain memory, one cell a pixel: `16711680 10 5 plot` is a red dot.
 - **Frozen circuits** reach the same cells through the FPGA's memory port. [demo/draw.fs](demo/draw.fs) freezes a Mandelbrot painter that redraws the whole screen about twice a second while Linux carries on.
 
+Sound works the same way. A ring of 32,768 samples sits in memory after the display, with a count of how many have been written. Press **Listen** in the dashboard and the browser plays whatever the count covers. [demo/sound.fs](demo/sound.fs) is a bell: eleven decaying sine waves, each a point stepped round a circle, summed into one sample. In software it is far slower than you can listen. Frozen, it is a circuit that fills the ring five times faster than the browser empties it ([a recording of the Pi's copy](results/bell.wav)).
+
 ## A normal Linux box, more or less
 
 ```sh
@@ -136,7 +140,7 @@ Everything loaded onto the FPGA is volatile. Nothing here writes flash, and a re
 - [Reloading the FPGA under a running Linux](#reloading-the-fpga-under-a-running-linux)
 - [Freezing](#freezing)
 - [Memory path](#memory-path)
-- [Disk, network, display and keyboard](#disk-network-display-and-keyboard)
+- [Disk, network, display, sound and keyboard](#disk-network-display-sound-and-keyboard)
 - [Build and test](#build-and-test)
 - [Factory safeguards](#factory-safeguards)
 
@@ -263,6 +267,14 @@ On the board `freeze paint` built a 67-gate circuit in 127 s and matched softwar
 
 Write constant multiplies as shifts in a word you mean to freeze. The FPGA has multiplier blocks to spare for only three 32-bit products, and the first version of `paint` used them up multiplying by 37 and 320. The build then reports that the circuit does not fit.
 
+### Ringing a bell
+
+[demo/sound.fs](demo/sound.fs) is modal synthesis: a struck object rings as a sum of decaying sine waves, one for each way it can vibrate. Each mode is a point going round a circle, `x = x - e*y` then `y = y + e*x`, each then losing `1/2^k` of itself. `e` sets the pitch and `k` the decay. The eleven modes are Risset's bell on A 440.
+
+`bell` is a machine: a pass does half of one mode, so it needs one multiplier and makes one local store, and after 22 passes it writes a sample and the count. The states live in the machine's local cells and the coefficients in code memory. In the browser use **Define bell**, **Freeze bell**, **Start bell**, press **Listen**, then **Ring**.
+
+On the board the freeze took 168 s for 40 gates and 7 blocks. `32000 ring` then put two seconds of sound on the Pi in about 0.4 s, and all 32,000 samples matched a model of the same arithmetic in Python. In Chromium the Listen button handed the same samples to Web Audio as one unbroken run.
+
 ### Freezing words that print
 
 A word containing `emit` or `cr` must run on an empty stack and finish with an empty stack. For example, try `: letters 3 0 do i 65 + emit 2 0 do i 48 + emit loop cr loop ;` followed by `freeze letters`. It prints A01, B01 and C01 on separate lines.
@@ -291,7 +303,7 @@ Run these checks from the repository root.
 - **Prediction:** the Pi matches recent addresses against [linux/boot.trace](linux/boot.trace), a list of line addresses from an earlier boot with no memory contents. After boot it also learns which seven lines followed each line last time. All predicted bytes come from current Pi memory. A predicted line is used only if it matches the next miss.
 - **Console:** output bytes are acknowledged and up to 15 input bytes are batched per poll. Sequence numbers are scoped to one powered session. There is no reconnection.
 
-## Disk, network, display and keyboard
+## Disk, network, display, sound and keyboard
 
 None of these has logic of its own in the FPGA. They all lean on the fact that guest memory is on the Pi.
 
@@ -300,7 +312,8 @@ Disk and network use a device request: the guest writes a number at 0xf0001010, 
 - **Disk** ([sw/qr_disk.c](sw/qr_disk.c)): one request a 4 KiB block. A new image is created sparse with an ext2 filesystem. The disk costs about 0.7 s a MiB; reading a file is limited by Linux moving data through the 64 KiB cache.
 - **Network** ([sw/qr_net.c](sw/qr_net.c)): the same requests with the top bit of the number set. The other end is a tunnel device on the Pi. The Pi cannot interrupt the guest, so the guest asks on every timer tick whether anything is waiting. That polling costs a few percent of CPU speed and gives inbound packets 35 to 70 ms of delay.
 - **On the guest's LAN address:** the Pi adds a route to the tunnel, answers ARP for the address and switches forwarding on for those two interfaces only. It undoes all three when the session ends.
-- **Display:** 320x240 cells at 0x45400000, inside coprocessor memory and beyond the RAM Linux manages. The device tree describes it as a `simple-framebuffer`, the Pi maps that range to a file, and the dashboard serves the file. Pixels still in the FPGA's cache reach the Pi when they are evicted. In the tests so far a finished picture was complete on the Pi within about a second.
+- **Display:** 320x240 cells at 0x45400000, inside coprocessor memory and beyond the RAM Linux manages. The device tree describes it as a `simple-framebuffer`, the Pi maps that range to a file, and the dashboard serves the file. While someone has the Display tab open the guest has the cache send two of the display's 75 pages home each tick, so the Pi's copy is at most about half a second behind. Without that, a small change could wait in the cache for seconds.
+- **Sound:** a count and a sample rate at 0x45480000 and a ring of 32,768 one-cell samples at 0x454a0000, in the same file as the display. While someone is listening the guest sends the count's page and two ring pages home each tick. The browser plays what a count covers half a second after first seeing it, by when those samples are on the Pi. Nothing paces a producer: it must stay ahead of playback without lapping the ring, so sound is played in strikes of up to two seconds for now.
 - **Keyboard:** the dashboard turns browser key events into Linux key codes and appends them to a file on the Pi. The once-a-tick question the network driver already asks also says whether a key is waiting, and the driver feeds keys to an input device. A shell on `/dev/tty1` does the rest.
 
 ## Build and test
