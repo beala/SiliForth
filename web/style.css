@@ -32,7 +32,7 @@ button[aria-pressed=true]{background:#14342f;color:var(--accent);border:1px soli
 #fabric svg{width:100%;max-height:165px}
 #fabric .keys{padding:10px 0 4px}
 #fabric button{font-size:12px}
-#grid{min-width:0;background:#0b141e}#grid canvas{display:block;width:100%;max-width:1024px;margin:0 auto;image-rendering:pixelated;border:1px solid var(--line)}
+#display{min-width:0;background:#0b141e}#display canvas:focus{outline:2px solid var(--accent,#50ebc4)}#display canvas{display:block;width:100%;max-width:960px;margin:0 auto;image-rendering:pixelated;border:1px solid var(--line);background:#000}#grid{min-width:0;background:#0b141e}#grid canvas{display:block;width:100%;max-width:1024px;margin:0 auto;image-rendering:pixelated;border:1px solid var(--line)}
 #fabric .keys{flex-wrap:wrap;gap:6px;padding:5px 0}#fabric .keys h3{margin:0 6px 0 0;width:92px;font:600 11px var(--mono);letter-spacing:1px;text-transform:uppercase;color:var(--dim)}
 #wires{cursor:zoom-in}#open{font-size:12px;padding:4px 9px}#progress{font:12px var(--mono);color:var(--accent)}
 #viewer{width:96vw;height:92vh;max-width:none;max-height:none;padding:0;color:var(--fg)}#viewer[open]{display:flex;flex-direction:column}#viewer::backdrop{background:#000b}

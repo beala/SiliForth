@@ -10,6 +10,7 @@
 #include <linux/etherdevice.h>
 #include <linux/if_arp.h>
 #include <linux/init.h>
+#include <linux/input.h>
 #include <linux/io.h>
 #include <linux/ip.h>
 #include <linux/module.h>
@@ -32,6 +33,7 @@
 #define QN_OURS_IP  4           // our address, as the Pi set it up
 #define QN_PI_IP    5           // the Pi's own address
 #define QN_NAMES_IP 6           // the name server the Pi uses
+#define QN_KEY      7           // the next key typed in the dashboard, or 0
 #define QN_MORE    0x80000000u
 
 static void __iomem *qn_reg;
@@ -39,6 +41,8 @@ static struct page *qn_out, *qn_in;
 static struct net_device *qn_dev;
 static struct timer_list qn_timer;
 static __be32 qn_address[3];
+// Keys typed on the dashboard's Display tab, for the console on the display.
+static struct input_dev *qn_keys;
 
 static u32 qn_ask(u32 op, u32 what, struct page *page)
 {
@@ -86,8 +90,16 @@ static void qn_tick(struct timer_list *t)
 {
     // Asking costs one exchange. Fetching would also make the FPGA walk
     // the page and us flush our data cache, so only fetch when it pays.
-    if (qn_ask(QN_ASK, QN_WAITING, NULL))
+    u32 waiting = qn_ask(QN_ASK, QN_WAITING, NULL), key;
+    int budget = 16;
+
+    if (waiting & 1)
         qn_receive();
+    // A key is its Linux key code, with bit 8 set while it is held down.
+    while ((waiting & 2) && budget-- && (key = qn_ask(QN_ASK, QN_KEY, NULL))) {
+        input_report_key(qn_keys, key & 255, key >> 8 & 1);
+        input_sync(qn_keys);
+    }
     if (netif_running(qn_dev))
         mod_timer(&qn_timer, jiffies + 1);
 }
@@ -176,6 +188,14 @@ static int __init qn_init(void)
     qn_address[1] = (__force __be32)qn_ask(QN_ASK, QN_PI_IP, NULL);
     qn_address[2] = (__force __be32)qn_ask(QN_ASK, QN_NAMES_IP, NULL);
     proc_create_single("qr_net", 0444, NULL, qn_show);
-    return 0;
+    qn_keys = input_allocate_device();
+    if (!qn_keys)
+        return -ENOMEM;
+    qn_keys->name = "Dashboard keyboard";
+    __set_bit(EV_KEY, qn_keys->evbit);
+    __set_bit(EV_REP, qn_keys->evbit);
+    for (i = 1; i < 128; i++)
+        __set_bit(i, qn_keys->keybit);
+    return input_register_device(qn_keys);
 }
 device_initcall(qn_init);

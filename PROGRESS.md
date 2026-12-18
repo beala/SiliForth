@@ -869,3 +869,39 @@ The owner: the README read like a lab notebook; lead with the hook, details belo
 - The claim is stated exactly: the Forth-described CPU is a coprocessor; the RISC-V core is ordinary Verilog, rebuilt and swapped with the rest.
 - Old boot-time tables, the pulse-coded link and the bare-metal protocol moved to HISTORY.md, unchanged.
 - Every linked file checked to exist. Not committed.
+
+## 2026-12-18 — A display, shown in the dashboard
+
+The owner: next, a display and a display emulator in the browser dashboard.
+
+- **Design:** no FPGA change. The framebuffer is 320x240, 16 bits a pixel (r5g6b5), at guest address 0x46000000: Pi-backed memory beyond the 32 MiB Linux uses as RAM. The device tree has a `simple-framebuffer` node under `/chosen`; the kernel gains FB, FB_SIMPLE and FB_DEVICE (Image 3.44 → 3.47 MB). The server maps that region to the file `build/display.ram`, as it does coprocessor memory, and the dashboard serves it at `/display`. A new **Display** tab draws it four times a second.
+- **Guest:** `/dev/fb0`, and `/bin/show` (`sw/show.c`, 10.6 KB): `show bars`, `show mandel`, `show clear`.
+- **Measured on the board:** the kernel registers fb0; after `show bars` over SSH all 76,800 pixels of the Pi's copy matched the expected picture at the first look and stayed so; `show mandel` appears correctly in the Display tab (results/display-board.png, cropped above the board log).
+- **Not done:** no text console on the display (needs the kernel's virtual terminals, which were removed for boot time) and no keyboard or mouse from the browser; no forced flush of pixels still in the FPGA cache, which was not needed in these tests; suspend/reload on this build. Not committed.
+
+## 2026-12-18 — Forth draws on the display; a frozen painter
+
+The owner: Forth drawing words first, then a Linux console on the display.
+
+- **The display moved into coprocessor memory** so Forth's `m!` and frozen machines reach it: 0x45400000, one 32-bit cell a pixel (0x00RRGGBB), cell 1048576 + x + 320 y. Linux still has it as `/dev/fb0`, now x8r8g8b8. Server file `build/display.ram` is 512 KiB at that offset; dashboard and `show` updated.
+- **`demo/draw.fs`:** `plot ( colour x y -- )`, a Mandelbrot `dot`, and `paint`, a machine that paints one pixel per unit of `fuel` and turns its palette after each frame. Dashboard buttons under **Display**: Define drawing, Draw 320 pixels, Freeze paint, Start paint, Paint a frame, Run free, Pause.
+- **First freeze failed, and not on timing:** every seed stopped with "no BELs remaining" for a multiplier. The base design leaves 12 of the 28 multiplier blocks, enough for three 32-bit products, and the painter also multiplied by 37, 320 and a colour constant. Those are now shifts and adds. The agent (`linux/freeze.py`) now reports "the circuit does not fit" for this case instead of "no routing seed met timing".
+- **Measured on the board:**
+  - Linux `show bars` and Forth `plot` over SSH: the pixels read back from the Pi as written.
+  - `freeze paint`: 67 gates, delivered at 182.35 MHz 127 s after the request; `Frozen paint: 64/64 passes match software`.
+  - A full frame of 76,800 Mandelbrot pixels was finished by the first check 0.7 s after `76800 fuel !`. Running free it drew 21 frames in about 11 s, about 2 a second. `timing`: 1.9 to 2.8 clocks a pass averaged over idle passes too.
+  - Screenshot results/display-forth.png.
+- **Fixed on the way:** my `forth` command change had broken the host build of the Forth (`visitor` was declared in init.c only), so `bash sim/forth.sh` could not compile. It passes again.
+- **Known:** `freeze` only works from the console Forth, not from `ssh ... forth`, because the request travels as a hidden console line. Linux's own cached copy of display memory can go stale if Forth draws behind it; that matters only to programs that read the display.
+- Not committed.
+
+## 2026-12-18 — A Linux console on the display, typed from the browser
+
+- **Kernel:** VT, FRAMEBUFFER_CONSOLE, INPUT and the 6x10 font: 53 columns by 24 rows. VT_CONSOLE stays off and `console=hvc0` stays, so kernel messages do not go to the display. Image 3.47 → 3.49 MB.
+- **Keyboard:** the dashboard's Display picture takes focus; key down and up become Linux key codes, POSTed to `/key`, which appends two bytes a key to `build/keys` on the Pi. The server reads on from its place in that file. The guest's network driver already asks the Pi once a tick whether a packet waits; bit 1 of that answer now says a key waits, and op 3, 7 fetches it into an input device, "Dashboard keyboard". No extra polling. Shift, Ctrl and Alt follow the browser's own idea of what is held.
+- **Shell:** `/etc/rc` keeps `sh -i` running on `/dev/tty1` under `setsid`. Busybox gains `setsid` and `cut`.
+- **Checked on the board, in a real browser (Chromium driven by Playwright):** typed `uname -a`, `echo`, `free`, `ls -la /bin`; output appears and scrolls. With Shift held, `echo Hi! $((6*7))` prints `Hi! 42`. Ctrl-C interrupts `sleep 100`. Screenshot results/display-console.png.
+- **Speed:** a long `ls -la /bin` was still scrolling after 9 s. Every scrolled line redraws the changed characters through the cache and the link.
+- **Boot:** first prompt 21.7 s on this build against 19.5 s before the console.
+- **Not done:** suspend/reload, the Forth CPU and Life tests on this kernel; the mouse; more than 53 columns (a 480x320 display would give 80). Not committed.
+- README reworked around the display: a highlight, a row in the results table, its own section with both screenshots, and detail sections for painting and for the display and keyboard. Committed and pushed with the display, console and painter work.

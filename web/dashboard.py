@@ -14,7 +14,7 @@ STATIC = {url: (Path('web/'+name).read_bytes(), mime) for url,name,mime in [
     ('/', 'index.html', 'text/html; charset=utf-8'),('/app.js','app.js','text/javascript'),
     ('/style.css','style.css','text/css'),('/xterm.js','xterm.js','text/javascript'),
     ('/xterm.css','xterm.css','text/css')]}
-for name in ('mandelbrot', 'life', 'life32', 'lifebig', 'cpu'):
+for name in ('mandelbrot', 'life', 'life32', 'lifebig', 'cpu', 'draw'):
     STATIC['/%s.fs' % name] = (Path('demo/%s.fs' % name).read_bytes(), 'text/plain; charset=utf-8')
 LOCK = threading.Lock()
 MAX = 262144
@@ -170,6 +170,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in STATIC: self.reply(200,*STATIC[self.path])
         elif self.path == '/copro': self.grid()
+        elif self.path == '/display': self.display()
         else: self.reply(404)
 
     def grid(self):
@@ -186,6 +187,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(204)
                 f.seek(4*page)
                 self.reply(200, head+f.read(128*rows), 'application/octet-stream')
+        except OSError: self.reply(204)
+
+    def display(self):
+        """The guest's display as the Pi holds it: 320x240 pixels, 32 bits
+        each. Pixels still in the FPGA's cache show up when they leave it.
+        No Linux memory is reachable here."""
+        try:
+            if not machine.active: return self.reply(204)
+            with open('build/display.ram','rb') as f:
+                self.reply(200, f.read(320*240*4), 'application/octet-stream')
         except OSError: self.reply(204)
 
     def do_POST(self):
@@ -212,6 +223,15 @@ class Handler(BaseHTTPRequestHandler):
                     data=obj['data'].encode()
                     if not 0<len(data)<=1024 or b'\x1d' in data: status=400
                     elif os.write(machine.proc.stdin.fileno(),data)!=len(data): status=503
+                elif self.path=='/key' and machine.ready and not machine.stopping:
+                    # Keys for the console on the guest's display: Linux key
+                    # codes, each with whether it went down.
+                    keys=obj['keys']
+                    if not (isinstance(keys,list) and 0<len(keys)<=64 and
+                            all(isinstance(k,list) and len(k)==2 and isinstance(k[0],int) and 0<k[0]<128 for k in keys)): status=400
+                    else:
+                        with open('build/keys','ab') as f:
+                            f.write(bytes(b for code,down in keys for b in (code,1 if down else 0)))
                 else: status=409
             self.reply(status,json.dumps(body).encode())
         except (ValueError,TypeError,KeyError,AttributeError): self.reply(400)

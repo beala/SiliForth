@@ -1329,6 +1329,9 @@ static int define(char **line){
     }
     return 0;
 }
+// Set when this program was started as the command "forth", not as PID 1:
+// then the end of its input ends it.
+static int visitor;
 static void forth(void){
     connect();
     print(hw?"Forth | FPGA fabric online\n":"Forth | software only\n");

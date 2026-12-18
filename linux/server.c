@@ -113,6 +113,16 @@ static void close_tunnel(void){
         forwarded ? "" : " echo 0 >/proc/sys/net/ipv4/conf/",forwarded ? "" : lan_dev,forwarded ? "" : "/forwarding");
     if(system(command))fprintf(stderr,"could not undo the guest's network address\n");
 }
+// Keys typed on the dashboard's Display tab. The dashboard appends two bytes
+// a key to this file, a Linux key code and whether it went down, and we
+// read on from where we were.
+static int typed=-1;
+static u32 key_held;
+static int key_waiting(void){
+    u8 k[2];
+    if(!key_held && typed>=0 && read(typed,k,2)==2 && k[0] && k[0]<128)key_held=0x80000000u|(k[1]?256:0)|k[0];
+    return key_held!=0;
+}
 // For the guest's entropy pool: it has no source of its own.
 static u32 fresh_random(void){
     u32 v=0;
@@ -574,6 +584,16 @@ int main(int argc,char **argv){
        mmap(ram+0x5000000,1<<20,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,shared,0)==MAP_FAILED)
         die("coprocessor memory");
     close(shared);
+    typed=open("build/keys",O_RDWR|O_CREAT|O_TRUNC|O_NONBLOCK,0666);
+    if(typed>=0 && fchmod(typed,0666))die("keys");
+    // The guest's display: 320x240 pixels of 32 bits at 0x45400000, in
+    // coprocessor memory, so Linux, Forth and frozen machines can all draw.
+    // One cell is one pixel. The dashboard draws this file.
+    shared=open("build/display.ram",O_RDWR|O_CREAT|O_TRUNC,0644);
+    if(shared<0 || ftruncate(shared,1<<19) ||
+       mmap(ram+0x5400000,1<<19,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,shared,0)==MAP_FAILED)
+        die("display memory");
+    close(shared);
     train();
     load("build/Image",0,0xef0000);
     load("build/quad.dtb",0xef0000,65536);
@@ -721,7 +741,7 @@ int main(int argc,char **argv){
                 u32 what=evict&0x7fffffff;
                 status=0;
                 if(tunnel<0);
-                else if(op==3)status=what==0 ? 0x716e6574u : what==2 ? (u32)time(0) : what==3 ? (u32)packet_waiting() : what==4 ? guest_ip : what==5 ? pi_ip : what==6 ? names_ip : fresh_random();
+                else if(op==3)status=what==0 ? 0x716e6574u : what==2 ? (u32)time(0) : what==3 ? (u32)packet_waiting()|(u32)key_waiting()<<1 : what==7 ? (key_waiting(),what=key_held,key_held=0,what) : what==4 ? guest_ip : what==5 ? pi_ip : what==6 ? names_ip : fresh_random();
                 else if(op==1 && page<SIZE/4096){
                     if(packet_waiting()){
                         memcpy(ram+page*4096u,held,held_size);

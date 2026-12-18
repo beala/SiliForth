@@ -112,6 +112,17 @@ Writing a register while a frozen machine is running stops it between two steps,
 - At the prompt these go through a small window in the FPGA, so they work in every image, frozen or not, and while a machine runs.
 - A cell that is in the FPGA's cache answers in a few clocks. One that is not costs a round trip to the Pi, about 0.2 ms. Linux shares that cache and evicts idle lines within a second or so.
 
+### The display
+
+The guest's 320x240 display is part of coprocessor memory. Cell 1048576 + x + 320 * y is the pixel at (x, y), and its value is the colour: 65536 * red + 256 * green + blue. The dashboard's Display tab draws it.
+
+```forth
+: plot dup 8 lshift swap 6 lshift + + 1048576 + m! ;   \ ( colour x y -- )
+16711680 10 5 plot                                      \ a red pixel
+```
+
+[demo/draw.fs](demo/draw.fs) has this and `paint`, a machine that draws the Mandelbrot set a pixel per unit of `fuel`. Frozen, it paints about two frames a second. Multiply by constants with shifts in a word you mean to freeze: the FPGA has multiplier blocks to spare for only three 32-bit products.
+
 ### Local memory
 
 512 cells that belong to one frozen machine and sit inside its circuit, a clock away instead of a trip through the cache. Software keeps them until a machine that uses them is frozen, then they move into the FPGA with it, like registers. A CPU's stacks belong here.

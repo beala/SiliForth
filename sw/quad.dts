@@ -8,6 +8,20 @@
         linux,initrd-start = <0x41000000>;
         linux,initrd-end = <0x41010000>;
         bootargs = "earlycon=sbi console=hvc0 loglevel=5 rdinit=/init";
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+        // The display: pixels in coprocessor memory, which is Pi-backed and
+        // beyond what Linux uses as RAM, so Forth's m! reaches them too.
+        // Nothing scans it out; the dashboard draws the Pi's copy.
+        framebuffer@45400000 {
+            compatible = "simple-framebuffer";
+            reg = <0x45400000 0x4b000>;
+            width = <320>;
+            height = <240>;
+            stride = <1280>;
+            format = "x8r8g8b8";
+        };
     };
     memory@40000000 {
         device_type = "memory";

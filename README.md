@@ -18,6 +18,7 @@ It runs on a [QuadRF](https://github.com/ScaleRF/QuadRF), an open phased-array r
 - **A CPU written in Forth, running as hardware.** [demo/cpu.fs](demo/cpu.fs) describes a stack CPU as a Forth word. Frozen, it runs compiled Forth about six times faster than the interpreter on the RISC-V core, and new programs need no rebuild.
 - **Game of Life as a coprocessor.** An 8x8 grid runs at about 2 million generations a second next to Linux. A 1024x1024 grid lives in Pi memory and streams through the FPGA ([video](results/lifebig-board.mp4)).
 - **Memory over MIPI.** The FPGA asks for memory by pretending to be a camera, and the Pi answers by drawing bytes on a "display". A cache miss costs about 0.12 ms. The first version took 19 ms.
+- **A screen with nothing plugged in.** The guest has a 320x240 colour display whose pixels are Pi-backed memory, so the browser dashboard just draws them. Linux runs a console on it that you type into from the browser, and a frozen Forth word paints it directly.
 - **SSH, networking and a disk, with no extra hardware logic.** The guest has an address on your LAN and a persistent 1 GiB disk. `ssh root@<address>` gets a shell; `ssh root@<address> forth` gets the Forth.
 
 ## Synthesizing a new coprocessor on the fly
@@ -52,6 +53,7 @@ The same command scales up. A word with loops and memory becomes a small state m
 | `life` in [life32.fs](demo/life32.fs) | 32x32 Life in Pi-backed memory | about 27,500 generations a second |
 | `mandel` | The whole Mandelbrot renderer, loops and output | 1,650 bytes match software |
 | `cpu` | A stack CPU, described in Forth | Mandelbrot in 1.25 s against 7.67 s interpreted |
+| `paint` | A colour Mandelbrot painter for the display | 76,800 pixels about twice a second |
 
 To be exact about the claim: the CPU written in Forth is a coprocessor. The RISC-V core that runs Linux is ordinary Verilog. It is rebuilt and swapped along with everything else on each freeze, but Forth does not describe it.
 
@@ -75,7 +77,7 @@ The parts I like most:
 - **One row, nine answers.** A display row has room for nine cache lines, so the Pi sends the line that was asked for plus up to eight it expects to be asked for next.
 - **12 microsecond requests.** A request frame is three short lines. If a dirty line has to be evicted, it rides along in the same frame.
 - **The Pi predicts.** It replays a trace of a previous boot, and after boot it learns which lines follow which. Lines that are all zeros are never sent: a bitmap describes the zero lines of a whole 16 KiB region.
-- **Devices for free.** A disk block or a network packet is just a page of guest memory, and guest memory is already on the Pi. So the Pi copies the block or packet in place and the FPGA only has to forget or flush 32 cache lines. The disk and the network needed no new link.
+- **Devices for free.** A disk block or a network packet is just a page of guest memory, and guest memory is already on the Pi. So the Pi copies the block or packet in place and the FPGA only has to forget or flush 32 cache lines. The disk, the network, the display and its keyboard needed no new link and no new FPGA logic.
 
 | | Round trip for one memory request |
 |---|---:|
@@ -85,6 +87,18 @@ The parts I like most:
 | Clocked display link, 12 µs requests | 0.12 ms median |
 
 The first Linux build took 271 seconds to pass its test. [HISTORY.md](HISTORY.md) has the older measurements and protocols.
+
+## A display made of memory
+
+| A frozen Forth machine painting | A Linux console, typed from the browser |
+|---|---|
+| ![The Display tab showing a Mandelbrot set painted by a frozen Forth word](results/display-forth.png) | ![The Display tab showing a Linux shell](results/display-console.png) |
+
+There is no video output. The display is 76,800 cells of the memory the Pi already holds, and the dashboard's **Display** tab draws the Pi's copy four times a second. Three things can write to it:
+
+- **Linux** has it as `/dev/fb0`, with a text console on top. Click the picture in the dashboard and type; keys travel back to a keyboard device in the guest.
+- **Forth** has it as plain memory, one cell a pixel: `16711680 10 5 plot` is a red dot.
+- **Frozen circuits** reach the same cells through the FPGA's memory port. [demo/draw.fs](demo/draw.fs) freezes a Mandelbrot painter that redraws the whole screen about twice a second while Linux carries on.
 
 ## A normal Linux box, more or less
 
@@ -98,6 +112,7 @@ echo '2 3 + .' | ssh root@<address> forth
 - **Network:** set `QUADRF_GUEST` in `site.env` to an unused address on the Pi's network. The Pi answers for that address and forwards, and gives the guest its name server, the time and entropy. Without the setting only the Pi can reach the guest, at 10.118.0.2. The link carries bare IP, so there is no DHCP.
 - **SSH:** dropbear, key login only. Put the public keys that may log in into `keys/guest_authorized_keys` before building the root filesystem. Transfers run at about 20 KiB/s.
 - **Disk:** `/dev/qda` is an image file on the Pi (`QUADRF_DISK`). A 1 MiB file written in one session read back with the same SHA-256 in the next. Run `sync` before stopping a session.
+- **Console:** besides SSH and the serial terminal, a shell runs on the display, 53 columns by 24 rows. `show mandel` and `show bars` draw on `/dev/fb0`. Scrolling is slow, because every changed character crosses the memory link.
 - **Userland:** BusyBox with a shell, vi, wget, nc, httpd, top, awk, sed, tar and the usual file tools. About 25 MiB of RAM is free after boot.
 - **Limits:** one hart, 32 MiB, a root filesystem held in RAM, and the guest clock stops while the FPGA is being swapped. This is an experiment. Run trusted programs on a trusted network.
 
@@ -121,7 +136,7 @@ Everything loaded onto the FPGA is volatile. Nothing here writes flash, and a re
 - [Reloading the FPGA under a running Linux](#reloading-the-fpga-under-a-running-linux)
 - [Freezing](#freezing)
 - [Memory path](#memory-path)
-- [Disk and network](#disk-and-network)
+- [Disk, network, display and keyboard](#disk-network-display-and-keyboard)
 - [Build and test](#build-and-test)
 - [Factory safeguards](#factory-safeguards)
 
@@ -240,6 +255,14 @@ The FPGA handles the two counted loops, coordinate generation, escape test, shad
 
 **Freeze pixel** remains available for comparison. That version starts the circuit once per pixel, while Forth handles the outer loops and output. `pixel` takes two signed coordinates scaled by 4096 and returns an escape count capped at 32. Starting at z = c lets the circuit share squares between the magnitude check and the next real part, using three variable products per step.
 
+### Painting the display
+
+[demo/draw.fs](demo/draw.fs) draws on the display from Forth. `plot ( colour x y -- )` stores one cell. `paint` is a machine like Life: each unit of `fuel` computes one Mandelbrot pixel and stores it, and after the last pixel the palette turns and it starts again. In the browser use **Define drawing**, **Freeze paint**, **Start paint**, then **Paint a frame** or **Run free**.
+
+On the board `freeze paint` built a 67-gate circuit in 127 s and matched software on 64 passes. A frame was complete 0.7 s after `76800 fuel !`, and running free it drew 21 frames in about 11 s.
+
+Write constant multiplies as shifts in a word you mean to freeze. The FPGA has multiplier blocks to spare for only three 32-bit products, and the first version of `paint` used them up multiplying by 37 and 320. The build then reports that the circuit does not fit.
+
 ### Freezing words that print
 
 A word containing `emit` or `cr` must run on an empty stack and finish with an empty stack. For example, try `: letters 3 0 do i 65 + emit 2 0 do i 48 + emit loop cr loop ;` followed by `freeze letters`. It prints A01, B01 and C01 on separate lines.
@@ -268,13 +291,17 @@ Run these checks from the repository root.
 - **Prediction:** the Pi matches recent addresses against [linux/boot.trace](linux/boot.trace), a list of line addresses from an earlier boot with no memory contents. After boot it also learns which seven lines followed each line last time. All predicted bytes come from current Pi memory. A predicted line is used only if it matches the next miss.
 - **Console:** output bytes are acknowledged and up to 15 input bytes are batched per poll. Sequence numbers are scoped to one powered session. There is no reconnection.
 
-## Disk and network
+## Disk, network, display and keyboard
 
-Both ride on one mechanism, a device request: the guest writes a number at 0xf0001010, a guest page at 0xf0001014 and an operation at 0xf0001018, which is held until the Pi replies. Before the request leaves, the cache walks the page's 32 lines. If the Pi is about to write the page they are forgotten. If the Pi is about to read it the dirty ones are sent home first.
+None of these has logic of its own in the FPGA. They all lean on the fact that guest memory is on the Pi.
+
+Disk and network use a device request: the guest writes a number at 0xf0001010, a guest page at 0xf0001014 and an operation at 0xf0001018, which is held until the Pi replies. Before the request leaves, the cache walks the page's 32 lines. If the Pi is about to write the page they are forgotten. If the Pi is about to read it the dirty ones are sent home first.
 
 - **Disk** ([sw/qr_disk.c](sw/qr_disk.c)): one request a 4 KiB block. A new image is created sparse with an ext2 filesystem. The disk costs about 0.7 s a MiB; reading a file is limited by Linux moving data through the 64 KiB cache.
-- **Network** ([sw/qr_net.c](sw/qr_net.c)): the same requests with the top bit of the number set. The other end is a tunnel device on the Pi. The Pi cannot interrupt the guest, so the guest asks on every timer tick whether a packet is waiting. That polling costs a few percent of CPU speed and gives inbound packets 35 to 70 ms of delay.
+- **Network** ([sw/qr_net.c](sw/qr_net.c)): the same requests with the top bit of the number set. The other end is a tunnel device on the Pi. The Pi cannot interrupt the guest, so the guest asks on every timer tick whether anything is waiting. That polling costs a few percent of CPU speed and gives inbound packets 35 to 70 ms of delay.
 - **On the guest's LAN address:** the Pi adds a route to the tunnel, answers ARP for the address and switches forwarding on for those two interfaces only. It undoes all three when the session ends.
+- **Display:** 320x240 cells at 0x45400000, inside coprocessor memory and beyond the RAM Linux manages. The device tree describes it as a `simple-framebuffer`, the Pi maps that range to a file, and the dashboard serves the file. Pixels still in the FPGA's cache reach the Pi when they are evicted. In the tests so far a finished picture was complete on the Pi within about a second.
+- **Keyboard:** the dashboard turns browser key events into Linux key codes and appends them to a file on the Pi. The once-a-tick question the network driver already asks also says whether a key is waiting, and the driver feeds keys to an input device. A shell on `/dev/tty1` does the rest.
 
 ## Build and test
 

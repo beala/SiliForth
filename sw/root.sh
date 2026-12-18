@@ -3,6 +3,8 @@ set -euo pipefail
 test -s build/busybox
 test -s build/dropbear
 test -s build/guest_host_key
+build/tool/rv-gcc -Os -o build/show sw/show.c
+build/tool/rv-strip build/show
 riscv64-unknown-elf-gcc -DBUSYBOX -march=rv32ima -mabi=ilp32 -Os -ffreestanding -nostdlib -msmall-data-limit=0 -Wl,--no-relax -o build/init sw/init.c
 # Who may log in over SSH: the public keys in build/guest_authorized_keys,
 # which the developer's machine supplies. None means nobody.
@@ -16,6 +18,11 @@ if read ours pi names </proc/qr_net 2>/dev/null && ifconfig qr0 $ours pointopoin
     route add default dev qr0
     echo "nameserver $names" >/etc/resolv.conf
     dropbear -r /etc/dropbear/host_key -P /tmp/dropbear.pid 2>/dev/null
+fi
+# A shell on the display's console, started again whenever it ends. Opening
+# the terminal as the leader of a new session makes it the shell's own.
+if [ -c /dev/tty1 ] && echo >/dev/tty1 2>/dev/null; then
+    (while true; do TERM=linux PS1='rv32$ ' setsid sh -c 'exec sh -i </dev/tty1 >/dev/tty1 2>&1'; sleep 1; done) &
 fi
 RC
 cat >build/files <<LIST
@@ -32,6 +39,10 @@ nod /dev/qda 600 0 0 b 242 0
 dir /mnt 755 0 0
 dir /dev/pts 755 0 0
 nod /dev/ptmx 666 0 0 c 5 2
+nod /dev/fb0 666 0 0 c 29 0
+nod /dev/tty0 600 0 0 c 4 0
+nod /dev/tty1 600 0 0 c 4 1
+file /bin/show $PWD/build/show 755 0 0
 nod /dev/random 666 0 0 c 1 8
 nod /dev/urandom 666 0 0 c 1 9
 dir /etc 755 0 0
@@ -47,7 +58,7 @@ slink /bin/forth /init 777 0 0
 file /init $PWD/build/init 755 0 0
 file /bin/busybox $PWD/build/busybox 755 0 0
 LIST
-for cmd in sh ash cat ls pwd echo printf uname free ps uptime date sleep head tail wc tr sort grep true false mkdir rm cp mv mount df dmesg dd sha256sum test env clear umount sync mke2fs ifconfig route ping kill chmod vi wget nc httpd top awk sed tar gzip gunzip nslookup; do
+for cmd in sh ash cat ls pwd echo printf uname free ps uptime date sleep head tail wc tr sort grep true false mkdir rm cp mv mount df dmesg dd sha256sum test env clear umount sync mke2fs ifconfig route ping kill chmod setsid cut vi wget nc httpd top awk sed tar gzip gunzip nslookup; do
     echo "slink /bin/$cmd busybox 777 0 0" >>build/files
 done
 linux-6.12/usr/gen_init_cpio build/files >build/root.cpio

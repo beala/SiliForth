@@ -71,6 +71,7 @@ $('mandelbrot').onclick=()=>define('/mandelbrot.fs',line=>line.startsWith(': '))
 $('life').onclick=()=>define('/life.fs',line=>line.trim() && !line.startsWith('\\'))
 $('life32').onclick=()=>define('/life32.fs',line=>line.trim() && !line.startsWith('\\'))
 $('cpu').onclick=()=>define('/cpu.fs',line=>line.trim() && !line.startsWith('\\'))
+$('draw').onclick=()=>define('/draw.fs',line=>line.trim() && !line.startsWith('\\'))
 $('lifebig').onclick=()=>define('/lifebig.fs',line=>line.trim() && !line.startsWith('\\'))
 $('interrupt').onclick=()=>{send('\x03');term.focus()}
 $('action').onclick=async()=>{
@@ -171,15 +172,63 @@ function view(memory){
   if(!memory)stopPlayback()
   $('memory').hidden=memory!==true
   $('grid').hidden=memory!=='grid'
+  $('display').hidden=memory!=='display'
   document.querySelector('.console').hidden=!!memory
   $('terminalTab').setAttribute('aria-pressed',!memory)
   $('memoryTab').setAttribute('aria-pressed',memory===true)
   $('gridTab').setAttribute('aria-pressed',memory==='grid')
+  $('displayTab').setAttribute('aria-pressed',memory==='display')
   if(memory===true)drawMap()
   else if(!memory){fit();term.focus()}
 }
 $('memoryTab').onclick=()=>view(true)
 $('gridTab').onclick=()=>view('grid')
+$('displayTab').onclick=()=>view('display')
+// Typing on the display: browser keys become Linux key codes for the guest's
+// keyboard. Order matters, so they go through the same queue as the terminal.
+const keyCodes={Escape:1,Digit1:2,Digit2:3,Digit3:4,Digit4:5,Digit5:6,Digit6:7,Digit7:8,Digit8:9,Digit9:10,Digit0:11,Minus:12,Equal:13,Backspace:14,Tab:15,
+  KeyQ:16,KeyW:17,KeyE:18,KeyR:19,KeyT:20,KeyY:21,KeyU:22,KeyI:23,KeyO:24,KeyP:25,BracketLeft:26,BracketRight:27,Enter:28,ControlLeft:29,
+  KeyA:30,KeyS:31,KeyD:32,KeyF:33,KeyG:34,KeyH:35,KeyJ:36,KeyK:37,KeyL:38,Semicolon:39,Quote:40,Backquote:41,ShiftLeft:42,Backslash:43,
+  KeyZ:44,KeyX:45,KeyC:46,KeyV:47,KeyB:48,KeyN:49,KeyM:50,Comma:51,Period:52,Slash:53,ShiftRight:54,AltLeft:56,Space:57,CapsLock:58,
+  ControlRight:97,AltRight:100,Home:102,ArrowUp:103,PageUp:104,ArrowLeft:105,ArrowRight:106,End:107,ArrowDown:108,PageDown:109,Insert:110,Delete:111}
+const modifiers={Shift:false,Control:false,Alt:false}
+for(const [type,down] of [['keydown',1],['keyup',0]])$('pixels').addEventListener(type,event=>{
+  const code=keyCodes[event.code]
+  if(!code||!state.ready)return
+  event.preventDefault()
+  // The guest repeats a held key by itself.
+  if(event.repeat)return
+  // Shift, Ctrl and Alt follow what the browser says is held, in case one
+  // went down or up while the picture did not have the keyboard.
+  const keys=[]
+  for(const [name,held,mod] of [['Shift',event.shiftKey,42],['Control',event.ctrlKey,29],['Alt',event.altKey,56]]){
+    if(event.key===name)modifiers[name]=!!down
+    else if(modifiers[name]!==held){modifiers[name]=held;keys.push([mod,held?1:0])}
+  }
+  keys.push([code,down])
+  const id=state.id
+  serial=serial.then(()=>api('key',{id,keys})).catch(e=>{$('notice').textContent=e.message})
+})
+// The guest's display, straight from the Pi's copy of its pixels.
+async function drawDisplay(){
+  try{
+    if($('display').hidden||!state.active)return
+    const response=await fetch('/display',{signal:AbortSignal.timeout(4000)})
+    if(response.status!==200){$('displayInfo').textContent='No picture yet';return}
+    const from=new Uint32Array(await response.arrayBuffer()),ctx=$('pixels').getContext('2d')
+    const image=ctx.createImageData(320,240),to=new Uint32Array(image.data.buffer)
+    let lit=0
+    for(let k=0;k<76800;k++){
+      const p=from[k]&0xffffff
+      if(p)lit++
+      to[k]=0xff000000|(p&255)<<16|p&0xff00|p>>16
+    }
+    ctx.putImageData(image,0,0)
+    $('displayInfo').textContent='320 × 240 · '+lit.toLocaleString()+' pixels lit'
+  }catch(e){}
+  finally{setTimeout(drawDisplay,250)}
+}
+drawDisplay()
 // The Life grid, straight from the Pi's copy of coprocessor memory.
 let gridShown=null
 async function drawGrid(){

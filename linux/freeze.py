@@ -759,7 +759,10 @@ def build(module, where):
             best = (seed, mhz)
             break
     if not best:
-        return None
+        # Say so when the circuit was too big to place, which is not a
+        # timing failure and no other seed would cure.
+        full = builder('cd %s/build/native && grep -l "no BELs remaining" route*.txt *.log 2>/dev/null | head -1 || true' % TREE)
+        return 'fit' if full.strip() else None
     return best + (builder('cat %s/build/native/%d.svf' % (TREE, best[0])),)
 
 
@@ -792,6 +795,8 @@ def serve(once):
             print('Build failed:', error.stderr.decode(errors='replace')[-400:], flush=True)
             result = None
             why = 'failed, the build did not complete'
+        if result == 'fit':
+            result, why = None, 'failed, the circuit does not fit: the FPGA has no multipliers or cells left for it'
         if not result:
             print('No seed met timing. Nothing delivered.', flush=True)
             pi('rm -f %s/build/freeze.req' % where)

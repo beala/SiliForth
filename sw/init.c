@@ -57,9 +57,6 @@ void *memcpy(void *to,const void *from,unsigned long n) {
     while(n--) *d++=*f++;
     return to;
 }
-// Set when this program was started as the command "forth", not as PID 1:
-// then the end of its input ends it.
-static int visitor;
 #include "forth.h"
 // Terminal echo, turned off while a hidden reply is expected.
 static void echo(int on) {
