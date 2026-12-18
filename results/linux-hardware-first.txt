@@ -1,0 +1,246 @@
+1.583s seq=1 cmd=00f00000 dirty=0 bad=1 retry=0 full=0 uart=0
+
+1.583s seq=2 cmd=00f00900 dirty=0 bad=1 retry=0 full=0 uart=0
+
+1.584s seq=3 cmd=00f40000 dirty=0 bad=1 retry=0 full=0 uart=0
+
+1.584s seq=4 cmd=00f00180 dirty=0 bad=1 retry=0 full=0 uart=0
+
+1.585s seq=5 cmd=00f00200 dirty=0 bad=1 retry=0 full=0 uart=0
+
+OpenSBI v1.3
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : LiteX / VexRiscv-SMP
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 40000000Hz
+Platform Console Device   : litex_uart
+Platform HSM Device       : ---
+Platform PMU Device       : ---
+Platform Reboot Device    : ---
+Platform Shutdown Device  : ---
+Platform Suspend Device   : ---
+Platform CPPC Device      : ---
+Firmware Base             : 0x40f00000
+Firmware Size             : 306 KB
+Firmware RW Offset        : 0x40000
+Firmware RW Size          : 50 KB
+Firmware Heap Offset      : 0x44000
+Firmware Heap Size        : 34 KB (total), 2 KB (reserved), 8 KB (used), 23 KB (free)
+Firmware Scratch Size     : 4096 B (total), 452 B (used), 3644 B (free)
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0xf0018000-0xf001bfff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0xf0010000-0xf0017fff M: (I,R,W) S/U: ()
+Domain0 Region02          : 0x40f40000-0x40f4ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x40f00000-0x40f3ffff M: (R,X) S/U: ()
+Domain0 Region04          : 0x00000000-0xffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x40000000
+Domain0 Next Arg1         : 0x40ef0000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : unknown
+Boot HART Base ISA        : rv32ima
+Boot HART ISA Extensions  : zicntr
+Boot HART PMP Count       : 0
+Boot HART PMP Granularity : 0
+Boot HART PMP Address Bits: 0
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x00000222
+Boot HART MEDELEG         : 0x0000b101
+Linux version 6.12.0 (root@build) (riscv64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #3 Thu Dec 17 06:17:29 UTC 2026
+Machine model: QuadRF ECP5 VexRiscv
+SBI specification v1.0 detected
+SBI implementation ID=0x1 Version=0x10003
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+earlycon: sbi0 at I/O port 0x0 (options '')
+printk: legacy bootconsole [sbi0] enabled
+OF: reserved mem: 0x40f00000..0x40f3ffff (256 KiB) nomap non-reusable mmode_resv1@40f00000
+OF: reserved mem: 0x40f40000..0x40f4ffff (64 KiB) nomap non-reusable mmode_resv0@40f40000
+Zone ranges:
+  Normal   [mem 0x0000000040000000-0x0000000041ffffff]
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000040000000-0x0000000040efffff]
+  node   0: [mem 0x0000000040f00000-0x0000000040f4ffff]
+  node   0: [mem 0x0000000040f50000-0x0000000041ffffff]
+Initmem setup node 0 [mem 0x0000000040000000-0x0000000041ffffff]
+riscv: base ISA extensions aim
+riscv: ELF capabilities aim
+pcpu-alloc: s0 r0 d32768 u32768 alloc=1
+6.366s seq=10000 cmd=40000031 dirty=4100 bad=4247 retry=562 full=54 uart=3278
+*32768
+pcpu-alloc: [0] 0
+Kernel command line: earlycon=sbi console=hvc0 loglevel=8 rdinit=/init
+Dentry cache hash table entries: 4096 (order: 2, 16384 bytes, linear)
+Inode-cache hash table entries: 2048 (order: 1, 8192 bytes, linear)
+Built 1 zonelists, mobility grouping on.  Total pages: 8192
+mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+riscv-intc: 32 local interrupts mapped
+clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x939a85c40, max_idle_ns: 440795202120 ns
+sched_clock: 64 bits at 40MHz, resolution 25ns, wraps every 4398046511100ns
+Console: colour dummy device 80x25
+Calibrating delay loop (skipped), value calculated using timer frequency.. 80.00 BogoMIPS (lpj=400000)
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+Mountpoint-cache hash table entries: 1024 (order: 0, 4096 bytes, linear)
+
+11.382s seq=20000 cmd=0026b400 dirty=7946 bad=8219 retry=925 full=59 uart=4317
+ASID allocator using 9 bits (512 entries)
+Memory: 29312K/32768K available (1526K kernel code, 476K rwdata, 179K rodata, 129K init, 176K bss, 3236K reserved, 0K cma-reserved)
+
+16.219s seq=30000 cmd=80243380 dirty=10155 bad=10639 retry=1251 full=90 uart=4495
+devtmpfs: initialized
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+cpu0: Ratio of byte access time to unaligned word access is 0.00, unaligned accesses are slow
+clocksource: Switched to clocksource riscv_clocksource
+
+21.209s seq=40000 cmd=000a0a00 dirty=11912 bad=12534 retry=2016 full=228 uart=4771
+
+25.916s seq=50000 cmd=001a5e80 dirty=13376 bad=14197 retry=2257 full=228 uart=4771
+
+30.642s seq=60000 cmd=0015fd80 dirty=14906 bad=15905 retry=2479 full=228 uart=4771
+
+35.363s seq=70000 cmd=0009c100 dirty=16357 bad=17504 retry=2687 full=228 uart=4771
+
+40.076s seq=80000 cmd=00161480 dirty=17827 bad=19120 retry=2911 full=228 uart=4771
+
+44.772s seq=90000 cmd=00025400 dirty=19300 bad=20732 retry=3116 full=228 uart=4771
+
+49.466s seq=100000 cmd=0002bf00 dirty=20720 bad=22376 retry=3335 full=228 uart=4771
+workingset: timestamp_bits=30 max_order=13 bucket_order=0
+
+54.251s seq=110000 cmd=0016a700 dirty=22467 bad=24251 retry=3621 full=228 uart=4831
+Unpacking initramfs...
+Freeing initrd memory: 64K
+
+59.107s seq=120000 cmd=0040fd00 dirty=24324 bad=26215 retry=4286 full=228 uart=4885
+
+63.822s seq=130000 cmd=0017c180 dirty=25814 bad=27867 retry=4510 full=228 uart=4885
+
+68.534s seq=140000 cmd=00092680 dirty=27285 bad=29498 retry=4721 full=228 uart=4885
+
+73.291s seq=150000 cmd=000ac800 dirty=28767 bad=31084 retry=4946 full=228 uart=4885
+
+78.013s seq=160000 cmd=00127780 dirty=30223 bad=32703 retry=5166 full=228 uart=4885
+
+82.731s seq=170000 cmd=0002b780 dirty=31699 bad=34333 retry=5388 full=228 uart=4885
+
+87.460s seq=180000 cmd=80023300 dirty=33158 bad=35922 retry=5599 full=228 uart=4885
+
+92.184s seq=190000 cmd=8005b280 dirty=34604 bad=37533 retry=5830 full=228 uart=4885
+
+96.893s seq=200000 cmd=00163c80 dirty=36037 bad=39161 retry=6060 full=228 uart=4885
+
+101.611s seq=210000 cmd=01fff900 dirty=37514 bad=40795 retry=6279 full=228 uart=4885
+
+106.328s seq=220000 cmd=00474700 dirty=38986 bad=42408 retry=6492 full=228 uart=4885
+
+111.042s seq=230000 cmd=00094280 dirty=40402 bad=44020 retry=6723 full=228 uart=4885
+
+115.780s seq=240000 cmd=000ddf00 dirty=41867 bad=45643 retry=6929 full=228 uart=4885
+
+120.493s seq=250000 cmd=00023c00 dirty=43304 bad=47214 retry=7123 full=228 uart=4885
+
+125.202s seq=260000 cmd=0007cd00 dirty=44752 bad=48827 retry=7335 full=228 uart=4885
+
+129.929s seq=270000 cmd=0040f480 dirty=46265 bad=50486 retry=7533 full=228 uart=4885
+
+134.661s seq=280000 cmd=000af200 dirty=47696 bad=52060 retry=7763 full=229 uart=4885
+
+139.398s seq=290000 cmd=00165280 dirty=49200 bad=53707 retry=7969 full=229 uart=4885
+
+144.092s seq=300000 cmd=00082a00 dirty=50643 bad=55362 retry=8202 full=229 uart=4885
+
+148.796s seq=310000 cmd=80170300 dirty=52113 bad=57005 retry=8413 full=229 uart=4885
+
+153.515s seq=320000 cmd=0009e800 dirty=53618 bad=58681 retry=8627 full=229 uart=4885
+
+158.235s seq=330000 cmd=20000000 dirty=55062 bad=60284 retry=8831 full=229 uart=4885
+
+162.971s seq=340000 cmd=8017c400 dirty=56576 bad=61921 retry=9036 full=230 uart=4885
+
+167.693s seq=350000 cmd=00154380 dirty=58011 bad=63507 retry=9254 full=230 uart=4885
+
+172.415s seq=360000 cmd=00439d00 dirty=59486 bad=65154 retry=9467 full=230 uart=4885
+
+177.121s seq=370000 cmd=004a2780 dirty=60958 bad=66778 retry=9690 full=230 uart=4885
+
+181.832s seq=380000 cmd=01fff700 dirty=62404 bad=68400 retry=9903 full=230 uart=4885
+
+186.554s seq=390000 cmd=0040da00 dirty=63874 bad=70066 retry=10134 full=230 uart=4885
+
+191.280s seq=400000 cmd=8016a900 dirty=65356 bad=71794 retry=10400 full=230 uart=4885
+
+195.983s seq=410000 cmd=004a8a80 dirty=66799 bad=73425 retry=10616 full=230 uart=4885
+
+200.718s seq=420000 cmd=00401400 dirty=68294 bad=75099 retry=10840 full=230 uart=4885
+
+205.427s seq=430000 cmd=00028780 dirty=69717 bad=76683 retry=11044 full=230 uart=4885
+
+210.170s seq=440000 cmd=00167d80 dirty=71196 bad=78302 retry=11261 full=230 uart=4885
+
+214.899s seq=450000 cmd=004b8180 dirty=72701 bad=79969 retry=11479 full=230 uart=4885
+
+219.638s seq=460000 cmd=80165e80 dirty=74188 bad=81612 retry=11697 full=230 uart=4885
+
+224.360s seq=470000 cmd=8040fd80 dirty=75655 bad=83222 retry=11902 full=230 uart=4885
+
+229.106s seq=480000 cmd=0015f000 dirty=77147 bad=84890 retry=12127 full=231 uart=4885
+
+233.820s seq=490000 cmd=00045180 dirty=78631 bad=86520 retry=12336 full=231 uart=4885
+
+238.525s seq=500000 cmd=00439e00 dirty=80132 bad=88158 retry=12536 full=231 uart=4885
+
+243.244s seq=510000 cmd=01fff900 dirty=81577 bad=89736 retry=12736 full=231 uart=4885
+
+247.984s seq=520000 cmd=004cb980 dirty=83075 bad=91349 retry=12959 full=231 uart=4885
+
+252.717s seq=530000 cmd=000acb00 dirty=84565 bad=93004 retry=13185 full=231 uart=4885
+
+257.474s seq=540000 cmd=0040fb80 dirty=86149 bad=94773 retry=13424 full=231 uart=4885
+printk: legacy console [hvc0] enabled
+printk: legacy console [hvc0] enabled
+printk: legacy bootconsole [sbi0] disabled
+printk: legacy bootconsole [sbi0] disabled
+clk: Disabling unused clocks
+
+262.191s seq=550000 cmd=8048a500 dirty=87737 bad=96518 retry=13632 full=231 uart=5086
+Freeing unused kernel image (initmem) memory: 128K
+Kernel memory protection not selected by kernel config.
+Run /init as init process
+  with arguments:
+    /init
+  with environment:
+    HOME=/
+    TERM=linux
+QuadRF RV32 Linux
+qr> help
+ehelp  mem  echo TEXT
+qr> cho boar
+267.407s seq=560000 cmd=00f07c80 dirty=90548 bad=99475 retry=14293 full=534 uart=5376
+d-live
+mboard-live
+qr> em
+RAM test passed
+270.946s seq=566700 fills=541778 dirty=92279 bad=101286 retry=14845 full=768 uart=5423

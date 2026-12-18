@@ -1,0 +1,20 @@
+Linux version 6.12.0 (root@build) (riscv64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #4 Thu Dec 17 06:32:35 UTC 2026
+Machine model: QuadRF ECP5 VexRiscv
+SBI specification v1.0 detected
+SBI implementation ID=0x1 Version=0x10003
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+earlycon: sbi0 at I/O port 0x0 (options '')
+printk: legacy bootconsole [sbi0] enabled
+Kernel memory protection not selected by kernel config.
+QuadRF RV32 Linux
+qr> sh
+
+
+BusyBox v1.37.0 (2026-12-17 06:30:20 UTC) built-in shell (ash)
+
+rv32$ uname -smr
+Linux 6.12.0 riscv32
+rv32$
+78.135s seq=142905 fills=134484 dirty=32860 bad=34610 retry=14551 full=4126 uart=2825

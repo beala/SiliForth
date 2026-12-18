@@ -1,0 +1,382 @@
+build/linux/top.svf: OK
+build/Image: OK
+build/fw_jump.bin: OK
+build/root.cpio: OK
+build/quad.dtb: OK
+make: Entering directory '/usr/src/linux-headers-6.18.50+rpt-rpi-2712'
+make[1]: Entering directory '/tmp/quad-linux.HFaYmYY2/build/short-csi'
+  CC [M]  fpga-csi.o
+  MODPOST Module.symvers
+  CC [M]  fpga-csi.mod.o
+  CC [M]  .module-common.o
+  LD [M]  fpga-csi.ko
+make[1]: Leaving directory '/tmp/quad-linux.HFaYmYY2/build/short-csi'
+make: Leaving directory '/usr/src/linux-headers-6.18.50+rpt-rpi-2712'
+Temporary session directory /tmp/quad-linux.HFaYmYY2
+build/linux/top.svf: OK
+build/Image: OK
+build/fw_jump.bin: OK
+build/root.cpio: OK
+build/quad.dtb: OK
+/usr/share/quadrf/fpga/quadrf-25.svf: OK
+Tx:
+- PLL Lock: UNLOCKED
+- Tx is OFF
+- LO Frequency: 5600.00 MHz
+- Gain: 0 dB
+- Antennas enabled: None
+- Test Tone: OFF
+- Tone Freq: 1.335 MHz
+- Phases: 0.0, 0.0, 0.0, 0.0
+- Tx follow Rx: OFF
+QuadRF fan at full PWM, 120 s cooldown after release
+quadrf-load: unexpected/missing IDCODE for 45F: Open On-Chip Debugger 0.12.0+dev-00002-gcd4873400 (2026-10-22-18:04)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Linux GPIOD JTAG/SWD bitbang driver
+Info : Note: The adapter "linuxgpiod" doesn't support configurable speed
+Info : JTAG tap: lfe5u45f.tap tap/device found: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Warn : JTAG tap: lfe5u45f.tap       UNEXPECTED: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Error: JTAG tap: lfe5u45f.tap  expected 1 of 1: 0x41112043 (mfg: 0x021 (Lattice Semi.), part: 0x1112, ver: 0x4)
+Error: Trying to use configured scan chain anyway...
+Warn : Bypassing JTAG setup events due to errors
+Warn : gdb services need one or more targets defined
+   TapName             Enabled  IdCode     Expected   IrLen IrCap IrMask
+-- ------------------- -------- ---------- ---------- ----- ----- ------
+ 0 lfe5u45f.tap           Y     0x41111043 0x41112043     8 0x01  0x83
+shutdown command invoked
+QUADRF_IDCODE=0x41111043
+quadrf-load: detected LFE5U-25F (IDCODE 0x41111043)
+Open On-Chip Debugger 0.12.0+dev-00002-gcd4873400 (2026-10-22-18:04)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Linux GPIOD JTAG/SWD bitbang driver
+Info : Note: The adapter "linuxgpiod" doesn't support configurable speed
+Info : JTAG tap: lfe5u25f.tap tap/device found: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Warn : gdb services need one or more targets defined
+   TapName             Enabled  IdCode     Expected   IrLen IrCap IrMask
+-- ------------------- -------- ---------- ---------- ----- ----- ------
+ 0 lfe5u25f.tap           Y     0x41111043 0x41111043     8 0x01  0x83
+svf processing file: "build/linux/top.svf"
+shutdown command invoked
+
+1.581s seq=1 cmd=00f00000 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.581s seq=2 cmd=00f40000 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.582s seq=3 cmd=00f00900 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.582s seq=4 cmd=00f00080 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.582s seq=5 cmd=00f00180 dirty=0 bad=2 retry=0 full=0 uart=0
+
+OpenSBI v1.3
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : LiteX / VexRiscv-SMP
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 40000000Hz
+Platform Console Device   : litex_uart
+Platform HSM Device       : quadrf-reload
+Platform PMU Device       : ---
+Platform Reboot Device    : ---
+Platform Shutdown Device  : ---
+Platform Suspend Device   : ---
+Platform CPPC Device      : ---
+Firmware Base             : 0x40f00000
+Firmware Size             : 306 KB
+Firmware RW Offset        : 0x40000
+Firmware RW Size          : 50 KB
+Firmware Heap Offset      : 0x44000
+Firmware Heap Size        : 34 KB (total), 2 KB (reserved), 8 KB (used), 23 KB (free)
+Firmware Scratch Size     : 4096 B (total), 452 B (used), 3644 B (free)
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0xf0018000-0xf001bfff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0xf0010000-0xf0017fff M: (I,R,W) S/U: ()
+Domain0 Region02          : 0x40f40000-0x40f4ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x40f00000-0x40f3ffff M: (R,X) S/U: ()
+Domain0 Region04          : 0x00000000-0xffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x40000000
+Domain0 Next Arg1         : 0x40ef0000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : unknown
+Boot HART Base ISA        : rv32ima
+Boot HART ISA Extensions  : zicntr
+Boot HART PMP Count       : 0
+Boot HART PMP Granularity : 0
+Boot HART PMP Address Bits: 0
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x00000222
+Boot HART MEDELEG         : 0x0000b101
+Linux version 6.12.0 (root@build) (riscv64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #6 Thu Dec 17 17:24:02 UTC 2026
+Machine model: QuadRF ECP5 VexRiscv
+SBI specification v1.0 detected
+SBI implementation ID=0x1 Version=0x10003
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+earlycon: sbi0 at I/O port 0x0 (options '')
+printk: legacy bootconsole [sbi0] enabled
+
+3.522s seq=10000 cmd=81fed380 dirty=5905 bad=5706 retry=252 full=47 uart=2626
+
+5.656s seq=20000 cmd=80433f00 dirty=9466 bad=8994 retry=365 full=67 uart=2626
+
+8.021s seq=30000 cmd=00117f80 dirty=11727 bad=11023 retry=831 full=217 uart=2626
+
+10.088s seq=40000 cmd=00183200 dirty=13847 bad=12927 retry=901 full=217 uart=2626
+
+12.145s seq=50000 cmd=0022df00 dirty=16154 bad=15045 retry=988 full=217 uart=2626
+
+14.167s seq=60000 cmd=80026300 dirty=19133 bad=17794 retry=1035 full=217 uart=2626
+
+16.206s seq=70000 cmd=8008c000 dirty=20672 bad=19161 retry=1111 full=217 uart=2626
+
+18.528s seq=80000 cmd=8042e080 dirty=22786 bad=21101 retry=1745 full=343 uart=2626
+Kernel memory protection not selected by kernel config.
+QuadRF RV32 Linux
+qr> 
+[prompt 20.526 s, seq 89674]
+boot fills=85546 dirty=28232 prefetch=7610 offered=142809
+forth
+Forth | FPGA fabric online
+: square dup * ;   accelerate square   7 square .
+words   .s   see NAME   circuit   verify   bench   bye
+ok> 
+[prompt 20.870 s, seq 91312]
+: sq dup * ;
+ok> 
+[prompt 21.146 s, seq 92493]
+accelerate sq
+FPGA sq ( x -- n3 )
+n0 = x * x
+n1 = n0
+n2 = n0
+n3 = n0
+256/256 FPGA results match software
+ok> 
+[prompt 21.554 s, seq 94322]
+bye
+qr> 
+[prompt 21.726 s, seq 95062]
+sh
+
+
+BusyBox v1.37.0 (2026-12-17 06:30:20 UTC) built-in shell (ash)
+
+rv32$ 
+[prompt 23.233 s, seq 102168]
+echo kept > /tmp/f
+rv32$ 
+[prompt 23.671 s, seq 104302]
+sleep 100000 &
+rv32$ 
+[prompt 24.341 s, seq 107412]
+exit
+qr> 
+[prompt 25.669 s, seq 113787]
+suspend
+@reload
+Open On-Chip Debugger 0.12.0+dev-00002-gcd4873400 (2026-10-22-18:04)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Linux GPIOD JTAG/SWD bitbang driver
+Info : Note: The adapter "linuxgpiod" doesn't support configurable speed
+Info : JTAG tap: lfe5u25f.tap tap/device found: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Warn : gdb services need one or more targets defined
+   TapName             Enabled  IdCode     Expected   IrLen IrCap IrMask
+-- ------------------- -------- ---------- ---------- ----- ----- ------
+ 0 lfe5u25f.tap           Y     0x41111043 0x41111043     8 0x01  0x83
+svf processing file: "build/linux/top.svf"
+shutdown command invoked
+@reloaded 5.004
+
+[first request 6.592 s after suspend]
+
+32.927s seq=1 cmd=00f00000 dirty=33604 bad=31241 retry=2306 full=464 uart=3166
+
+32.929s seq=2 cmd=00f40000 dirty=33604 bad=31241 retry=2310 full=465 uart=3166
+
+32.931s seq=3 cmd=00f00480 dirty=33604 bad=31241 retry=2314 full=466 uart=3166
+
+32.933s seq=4 cmd=00f00880 dirty=33604 bad=31241 retry=2319 full=467 uart=3166
+
+32.936s seq=5 cmd=00f00900 dirty=33604 bad=31241 retry=2324 full=468 uart=3166
+Resumed
+[resumed 6.921 s after suspend]
+
+qr> 
+[prompt 33.265 s, seq 1600]
+forth
+Forth | FPGA fabric online
+: square dup * ;   accelerate square   7 square .
+words   .s   see NAME   circuit   verify   bench   bye
+ok> 
+[prompt 33.496 s, seq 2641]
+9 sq .
+81
+ok> 
+[prompt 33.722 s, seq 3587]
+verify
+256/256 FPGA results match software
+ok> 
+[prompt 33.973 s, seq 4650]
+bye
+qr> 
+[prompt 34.171 s, seq 5466]
+sh
+
+
+BusyBox v1.37.0 (2026-12-17 06:30:20 UTC) built-in shell (ash)
+
+rv32$ 
+[prompt 35.708 s, seq 12797]
+cat /tmp/f
+kept
+rv32$ 
+[prompt 37.567 s, seq 21830]
+ps
+    1 0          300 S    /init
+    2 0            0 SW   [kthreadd]
+    3 0            0 SW   [pool_workqueue_]
+    4 0            0 IW   [kworker/0:0-eve]
+    5 0            0 IW<  [kworker/0:0H]
+    6 0            0 IW   [kworker/u4:0-ev]
+    7 0            0 IW<  [kworker/R-mm_pe]
+    8 0            0 SW   [ksoftirqd/0]
+    9 0            0 SW   [oom_reaper]
+   10 0            0 IW<  [kworker/R-write]
+   11 0            0 SW   [kswapd0]
+   12 0            0 IW   [kworker/u4:1-ev]
+   13 0            0 SW   [khvcd]
+   14 0            0 IW   [kworker/0:1-eve]
+   15 0            0 IW   [kworker/u4:2-ev]
+   17 0          444 S    sleep 100000
+   18 0          464 S    sh -i
+   20 0          472 R    {ps} sh -i
+rv32$ 
+[prompt 45.668 s, seq 62107]
+exit
+qr> 
+[prompt 46.154 s, seq 64391]
+suspend
+@reload
+Open On-Chip Debugger 0.12.0+dev-00002-gcd4873400 (2026-10-22-18:04)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Linux GPIOD JTAG/SWD bitbang driver
+Info : Note: The adapter "linuxgpiod" doesn't support configurable speed
+Info : JTAG tap: lfe5u25f.tap tap/device found: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Warn : gdb services need one or more targets defined
+   TapName             Enabled  IdCode     Expected   IrLen IrCap IrMask
+-- ------------------- -------- ---------- ---------- ----- ----- ------
+ 0 lfe5u25f.tap           Y     0x41111043 0x41111043     8 0x01  0x83
+svf processing file: "build/linux/top.svf"
+shutdown command invoked
+@reloaded 5.004
+
+[first request 6.583 s after suspend]
+
+53.422s seq=1 cmd=00f00000 dirty=45347 bad=42082 retry=3078 full=610 uart=4307
+
+53.424s seq=2 cmd=00f40000 dirty=45347 bad=42082 retry=3082 full=611 uart=4307
+
+53.426s seq=3 cmd=00f00480 dirty=45347 bad=42082 retry=3085 full=611 uart=4307
+
+53.426s seq=4 cmd=00f00880 dirty=45347 bad=42082 retry=3085 full=611 uart=4307
+
+53.426s seq=5 cmd=00f00900 dirty=45347 bad=42082 retry=3085 full=611 uart=4307
+Resumed
+[resumed 6.883 s after suspend]
+
+qr> 
+[prompt 53.730 s, seq 1513]
+mem
+RAM test passed
+qr> 
+[prompt 54.549 s, seq 5175]
+
+54.549s seq=5175 fills=182592 dirty=47011 bad=43558 retry=3185 full=626 uart=4349
+compressed=10490
+prefetch=17256 offered=313067
+checks=31 steps=19
+reloads=2 resumed=2
+/usr/share/quadrf/fpga/quadrf-25.svf: OK
+quadrf-load: unexpected/missing IDCODE for 45F: Open On-Chip Debugger 0.12.0+dev-00002-gcd4873400 (2026-10-22-18:04)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Linux GPIOD JTAG/SWD bitbang driver
+Info : Note: The adapter "linuxgpiod" doesn't support configurable speed
+Info : JTAG tap: lfe5u45f.tap tap/device found: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Warn : JTAG tap: lfe5u45f.tap       UNEXPECTED: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Error: JTAG tap: lfe5u45f.tap  expected 1 of 1: 0x41112043 (mfg: 0x021 (Lattice Semi.), part: 0x1112, ver: 0x4)
+Error: Trying to use configured scan chain anyway...
+Warn : Bypassing JTAG setup events due to errors
+Warn : gdb services need one or more targets defined
+   TapName             Enabled  IdCode     Expected   IrLen IrCap IrMask
+-- ------------------- -------- ---------- ---------- ----- ----- ------
+ 0 lfe5u45f.tap           Y     0x41111043 0x41112043     8 0x01  0x83
+shutdown command invoked
+QUADRF_IDCODE=0x41111043
+quadrf-load: detected LFE5U-25F (IDCODE 0x41111043)
+quadrf-load: programming /usr/share/quadrf/fpga/quadrf-25.svf via lfe5u25f.tap
+Open On-Chip Debugger 0.12.0+dev-00002-gcd4873400 (2026-10-22-18:04)
+Licensed under GNU GPL v2
+For bug reports, read
+	http://openocd.org/doc/doxygen/bugs.html
+Info : Linux GPIOD JTAG/SWD bitbang driver
+Info : Note: The adapter "linuxgpiod" doesn't support configurable speed
+Info : JTAG tap: lfe5u25f.tap tap/device found: 0x41111043 (mfg: 0x021 (Lattice Semi.), part: 0x1111, ver: 0x4)
+Warn : gdb services need one or more targets defined
+   TapName             Enabled  IdCode     Expected   IrLen IrCap IrMask
+-- ------------------- -------- ---------- ---------- ----- ----- ------
+ 0 lfe5u25f.tap           Y     0x41111043 0x41111043     8 0x01  0x83
+svf processing file: "/usr/share/quadrf/fpga/quadrf-25.svf"
+shutdown command invoked
+(!!! Tx Failed Lock !!!) readback=0x0000
+Calibrating DSI link timing...
+  Tap 0: 0 errors
+  Tap 1: 0 errors
+  Tap 2: 0 errors
+  Tap 3: 0 errors
+  Tap 4: 0 errors
+  Tap 5: 0 errors
+  Tap 6: 0 errors
+  Tap 7: 0 errors
+  Tap 8: 0 errors
+Selected safest tap: 4 (center of 9 error-free taps)
+*****************************
+Tx:
+- PLL Lock: UNLOCKED
+- Tx is OFF
+- LO Frequency: 5600.00 MHz
+- Gain: 0 dB
+- Antennas enabled: None
+- Test Tone: OFF
+- Tone Freq: 1.335 MHz
+- Phases: 0.0, 0.0, 0.0, 0.0
+- Tx follow Rx: OFF
+/usr/share/quadrf/fpga/quadrf-25.svf: OK

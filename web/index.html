@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SiliForth · FPGA console</title><link rel="stylesheet" href="xterm.css"><link rel="stylesheet" href="style.css">
+<script defer src="xterm.js"></script><script defer src="app.js"></script></head>
+<body><main>
+<header><div class="brand"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="7" y="7" width="30" height="30" rx="6"/><path d="M15 2v5m7-5v5m7-5v5M15 37v5m7-5v5m7-5v5M2 15h5m-5 7h5m-5 7h5m30-14h5m-5 7h5m-5 7h5M12 23h6l3-9 4 16 3-7h4"/></svg><div><b>SiliForth</b><small>FPGA CONSOLE</small></div></div>
+<div class="controls"><span id="phase">Connecting</span><button id="action" disabled>▶  Boot Linux</button></div></header>
+<div class="spec"><strong>Lattice ECP5-25F</strong><span>RV32IMA · 40 MHz</span><span>32 MiB RAM</span><span>64 KiB L2</span><span>Linux 6.12.0</span><span>RF transmit disabled</span></div>
+<div id="notice" role="alert"></div>
+<div class="switch"><button id="terminalTab" aria-pressed="true">›_ Terminal</button><button id="memoryTab">▦ Memory &amp; prediction</button><button id="gridTab">▦ Life grid</button></div>
+<div class="grid"><section id="grid" hidden>
+<div class="bar"><h2>Life in coprocessor memory</h2><small id="gridInfo">No grid yet</small></div>
+<div class="pad"><canvas id="cells" width="1024" height="1024" aria-label="The Life grid as the Pi holds it"></canvas>
+<p class="note">Drawn from the Pi's copy of the coprocessor's memory, twice a second. While the machine runs, rows still in the FPGA's cache can be a generation or two behind. Pause and sync for an exact picture.</p></div></section>
+<section id="memory" hidden>
+<div class="bar"><h2>Physical memory</h2><div><button id="recent" aria-pressed="true">Recent</button><button id="early">First 30s</button><button id="follow">Pause</button></div></div>
+<div class="pad">
+<div class="readout"><strong id="share">—</strong><div>of served lines came from prefetch<small id="coverage">Waiting for MIPI traffic</small></div></div>
+<div class="spread"><div><button id="play">▶ Replay</button> <b>128 B lines per sample</b></div><span id="when"></span></div>
+<canvas id="history" height="86" aria-label="Demand and prefetch hits by time"></canvas>
+<input type="range" id="seek" min="0" max="150" value="150" aria-label="Inspect sample">
+<div class="spread"><b>32 MiB · 64 KiB per tile</b><select aria-label="Map interval" id="window"><option value="5">Last second</option><option value="1">One sample</option><option value="151">Whole window</option></select></div>
+<div id="legend"><button>Activity</button><button>Demand</button><button>Hits</button><button>Offered</button><button>Writes</button></div>
+<div id="surface"><canvas id="tiles" tabindex="0" aria-label="Guest physical memory. Arrow keys select a tile."></canvas></div>
+<div id="inspect">Select a tile to inspect its address range.</div>
+<div class="spread"><b>Longest prediction chain in sample</b><span id="howmany"></span></div>
+<div id="chain"></div>
+<div class="note" id="distribution"></div><div class="note">First address requested · Green used · Gray unconfirmed. Local cache hits and local zero fills stay inside the FPGA.</div>
+</div></section>
+<section class="console"><div class="bar"><h2><i>›_</i> Serial terminal</h2><div><button id="clear">Clear</button><button id="save">Save log ↓</button></div></div>
+<div id="screen"><div id="term"></div><div id="idle"><div class="glyph">›<em>_</em></div><h1>Ready to boot</h1><p>Start the RISC-V processor on the FPGA.<br>The radio GUI will pause until you restore it.</p></div></div>
+<div id="fabric" hidden><div class="spread"><b id="word">Forth</b><span><span id="progress"></span> <button id="open" hidden>⤢ Open circuit</button></span></div>
+<svg viewBox="0 0 840 150" id="wires" role="img" aria-label="Forth hardware routes. Click to open the viewer."></svg>
+<div class="keys"><h3>Basics</h3><button data-key=": square dup * ;">Define square</button><button data-key=": power square swap square + ;">Define power</button><button data-key="accelerate power">Route power</button><button data-key="3 4 power .">Try 3, 4</button><button data-key="verify">Verify</button><button data-key="bench">Bench</button><button data-key=": hash over 31 * xor 40503 * swap 65599 * xor dup 8193 * xor ;">Define hash</button><button data-key="freeze hash">Freeze hash</button><button data-key="1 2 hash .">Try 1, 2</button><button data-key="circuit">Circuit</button><button data-key="words">words</button><button data-key=".s">.s</button><button data-key="clear">clear</button><button data-key="halt">halt</button><button data-key="software">software</button><button data-key="bye">bye</button></div>
+<div class="keys"><h3>Mandelbrot</h3><button id="mandelbrot">Define Mandelbrot</button><button data-key="mandel">Draw Mandelbrot</button><button data-key="freeze pixel">Freeze pixel</button><button data-key="freeze mandel">Freeze mandel</button></div>
+<div class="keys"><h3>Forth CPU</h3><button id="cpu">Define CPU</button><button data-key="freeze cpu">Freeze cpu</button><button data-lines=": fact 1 swap 1 + 1 do i * loop ;|: collatz 0 swap begin dup 1 and if 3 * 1 + else 1 rshift then swap 1 + swap dup 1 = until drop ;|: hello 72 emit 105 emit 33 emit cr ;|: spin 0 swap 0 do i + loop ;">Define programs</button><button data-key="10 run fact .">run 10 fact</button><button data-key="27 run collatz .">run 27 collatz</button><button data-key="run hello">run hello</button><button data-key="200000 run spin .">run spin 200000</button><button data-key="200000 spin .">spin in software</button><button data-key="run mandel">run mandel</button><button data-key="pc @ . sp @ . top @ . rp @ .">CPU registers</button><button data-key="timing">timing</button></div>
+<div class="keys"><h3>Memory</h3><button data-key="12345 1000 m! 1000 m@ .">Coprocessor m! m@</button><button data-key="77 3 s! 3 s@ .">Local s! s@</button><button data-key="77 3 c! 3 c@ .">Code c! c@</button><button data-lines="register slot|register acc|: tick slot @ 1 - s@ acc @ + dup acc ! dup 1 and if slot @ s! else drop then slot @ 1 + slot ! ;|1 slot ! 5 0 s! 0 acc !">Define tick (local RAM)</button><button data-key="freeze tick">Freeze tick</button><button data-key="tick acc @ .">tick</button></div>
+<div class="keys"><h3>Life</h3><button id="life">Define Life 8×8</button><button id="life32">Define Life 32</button><button id="lifebig">Define big Life</button><button data-key="64 fuel ! freeze life 0 fuel !">Freeze life</button><button data-key="life">Start life</button><button data-key="4 watch">Watch 4</button><button data-key="-1 fuel !">Run free</button><button data-key="peek gen @ .">Peek</button><button data-key="0 fuel !">Pause</button><button data-key="1024 rows ! 7 soup 0 fuel ! 0 gen ! publish">Fill 1024 rows</button><button data-key="0 fuel ! sync">Pause &amp; sync</button></div></div>
+<div class="keys" id="normal"><button data-key="forth">forth</button><button data-key="help">help</button><button data-key="mem">mem</button><button data-key="sh">sh</button><button data-key="suspend">suspend</button><button data-key="uname -smr">uname</button><button data-key="head -n 3 /proc/meminfo">meminfo</button><button id="interrupt">Ctrl+C</button></div>
+<div class="tip" id="tip">At qr&gt; type sh to enter BusyBox.</div></section>
+<aside><section><div class="bar"><h2>Memory traffic</h2><small id="live">IDLE</small></div>
+<div class="chart"><b id="rate">—</b> <span>commands / s</span>
+<svg viewBox="0 0 360 90" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#50ebc4" stop-opacity=".36"/><stop offset="1" stop-color="#50ebc4" stop-opacity="0"/></linearGradient></defs>
+<path d="M0 1H360M0 30H360M0 60H360M0 89H360" stroke="#263542"/><path id="area" fill="url(#fade)"/><path id="curve" fill="none" stroke="#50ebc4" stroke-width="2"/></svg><div class="axis"><span>−30s</span><span id="peak">Waiting for data</span><span>0s</span></div></div>
+<div id="stats"></div></section>
+<section><div class="bar"><h2>Session</h2><small id="clock">00:00</small></div><div class="times"><div>First prompt<b id="boot">—</b></div><div>Pi CPU<b id="temp">—</b></div><div>Fan RPM<b id="rpm">—</b></div></div><div class="path">FPGA <span>CSI-2 →</span> Pi RAM <i>→ DSI</i> FPGA</div></section></aside></div>
+<details><summary>Board log <span id="last">No active session</span></summary><pre id="logs"></pre></details>
+<footer>No time limit · One shared session · Closing this tab keeps Linux running · Stop &amp; restore discards guest files</footer>
+</main>
+<dialog id="viewer"><div class="bar"><h2 id="viewerTitle">Circuit</h2><div><button id="viewerOut">−</button><button id="viewerIn">+</button><button id="viewerRead">Readable</button><button id="viewerFit">Fit</button><button id="viewerClose">Close</button></div></div>
+<svg id="sheet" role="img" aria-label="Frozen circuit. Drag to move, wheel to zoom, click a gate to trace it."></svg>
+<div class="tip" id="viewerHint">Drag to move · wheel to zoom · click a gate to trace its wires</div></dialog>
+
+</body></html>

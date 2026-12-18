@@ -1,0 +1,7 @@
+filled 32768 cells from the prompt in 7.0 s
+generation 0 alive 524183 cells differing from the rule 0
+5 generations in about 7.8 s
+generation 5 alive 242299 cells differing from the rule 0
+saved 180 frames
+free run 5 to 188 about 1.20 generations per second
+generation 188 alive 79881 cells differing from the rule 0

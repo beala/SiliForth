@@ -1,0 +1,81 @@
+forth
+Forth | FPGA fabric online
+: square dup * ;   accelerate square   7 square .
+words   .s   see NAME   circuit   verify   bench   freeze NAME   native   bye
+ok>
+register counter 40 counter !
+ok>
+: tick counter @ 1 + counter ! ;
+ok>
+tick
+ok>
+counter @ .
+41
+ok>
+: clock begin tick again ;
+ok>
+freeze clock
+Build requested for clock, 3 gates. Waiting here, about 3 minutes. Enter stops waiting.
+
+[build: synthesising, about 3 minutes in all]
+
+[build: placing and routing 4 seeds]
+
+[circuit built in 87 s: reloading the FPGA]
+Resumed
+Fabric 51465231 -> 51465232
+Frozen clock: 256/256 native results match software
+Native clock (  -- running-loop )
+g0 = counter + 1
+counter next g0
+ok>
+counter @ .
+41
+ok>
+clock
+ok>
+counter @ .
+10750570
+ok>
+counter @ .
+21797568
+ok>
+halt
+ok>
+counter @ .
+30978990
+ok>
+counter @ .
+30978990
+ok>
+123 counter !
+ok>
+counter @ .
+123
+ok>
+bye
+qr>
+suspend
+Resumed
+Fabric 51465232 -> 51465232
+qr>
+forth
+Forth | FPGA fabric online
+: square dup * ;   accelerate square   7 square .
+words   .s   see NAME   circuit   verify   bench   freeze NAME   native   bye
+ok>
+counter @ .
+123
+ok>
+software tick
+ok>
+counter @ .
+124
+ok>
+bye
+qr>
+mem
+RAM test passed
+qr>
+PASS clock
+Restored ['- Phases: 0.0, 0.0, 0.0, 0.0', '- Tx follow Rx: OFF', '/usr/share/quadrf/fpga/quadrf-25.svf: OK', 'Launcher exited with status 0']

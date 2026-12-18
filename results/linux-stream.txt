@@ -1,0 +1,135 @@
+1.581s seq=1 cmd=00f00000 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.582s seq=2 cmd=00f00884 dirty=0 bad=2 retry=1 full=0 uart=0
+
+1.582s seq=3 cmd=00f41000 dirty=0 bad=2 retry=1 full=0 uart=0
+
+1.583s seq=4 cmd=00f00384 dirty=0 bad=2 retry=2 full=0 uart=0
+
+1.583s seq=5 cmd=00f01f84 dirty=0 bad=2 retry=3 full=0 uart=0
+
+OpenSBI v1.3
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : LiteX / VexRiscv-SMP
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 40000000Hz
+Platform Console Device   : litex_uart
+Platform HSM Device       : ---
+Platform PMU Device       : ---
+Platform Reboot Device    : ---
+Platform Shutdown Device  : ---
+Platform Suspend Device   : ---
+Platform CPPC Device      : ---
+Firmware Base             : 0x40f00000
+Firmware Size             : 306 KB
+Firmware RW Offset        : 0x40000
+Firmware RW Size          : 50 KB
+Firmware Heap Offset      : 0x44000
+Firmware Heap Size        : 34 KB (total), 2 KB (reserved), 8 KB (used), 23 KB (free)
+Firmware Scratch Size     : 4096 B (total), 452 B (used), 3644 B (free)
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0xf0018000-0xf001bfff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0xf0010000-0xf0017fff M: (I,R,W) S/U: ()
+Domain0 Region02          : 0x40f40000-0x40f4ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x40f00000-0x40f3ffff M: (R,X) S/U: ()
+Domain0 Region04          : 0x00000000-0xffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x40000000
+Domain0 Next Arg1         : 0x40ef0000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : unknown
+Boot HART Base ISA        : rv32ima
+Boot HART ISA Extensions  : zicntr
+Boot HART PMP Count       : 0
+Boot HART PMP Granularity : 0
+Boot HART PMP Address Bits: 0
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x00000222
+Boot HART MEDELEG         : 0x0000b101
+Linux version 6.12.0 (root@build) (riscv64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #4 Thu Dec 17 06:32:35 UTC 2026
+Machine model: QuadRF ECP5 VexRiscv
+SBI specification v1.0 detected
+SBI implementation ID=0x1 Version=0x10003
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+earlycon: sbi0 at I/O port 0x0 (options '')
+printk: legacy bootconsole [sbi0] enabled
+
+3.628s seq=10000 cmd=8002ab80 dirty=6716 bad=6519 retry=395 full=51 uart=2616
+
+6.988s seq=20000 cmd=80008d80 dirty=11499 bad=10794 retry=2369 full=214 uart=2616
+
+10.080s seq=30000 cmd=80258a01 dirty=15618 bad=14464 retry=4026 full=214 uart=2616
+
+13.012s seq=40000 cmd=0002b580 dirty=19066 bad=17500 retry=5417 full=214 uart=2616
+
+15.885s seq=50000 cmd=80178600 dirty=24722 bad=22834 retry=6818 full=342 uart=2616
+Kernel memory protection not selected by kernel config.
+QuadRF RV32 Linux
+qr>
+[prompt 16.680 s, seq 52828]
+boot fills=48998 dirty=26333 prefetch=38140 offered=118234
+help
+help  sh  mem  echo TEXT
+qr>
+[prompt 16.851 s, seq 53520]
+echo board-live
+board-live
+qr>
+[prompt 17.051 s, seq 54243]
+mem
+RAM test passed
+qr>
+[prompt 17.905 s, seq 57757]
+sh
+
+
+BusyBox v1.37.0 (2026-12-17 06:30:20 UTC) built-in shell (ash)
+
+rv32$
+[prompt 19.262 s, seq 63686]
+uname -smr
+Linux 6.12.0 riscv32
+rv32$
+[prompt 19.515 s, seq 64840]
+head -n 3 /proc/meminfo
+MemTotal:          29852 kB
+MemFree:           28684 kB
+MemAvailable:      27668 kB
+rv32$
+[prompt 20.755 s, seq 70365]
+echo linux-works > /tmp/check && cat /tmp/check
+linux-works
+rv32$
+[prompt 22.886 s, seq 79552]
+echo answer=$((6*7))
+answer=42
+rv32$
+[prompt 23.226 s, seq 80965]
+exit
+qr>
+[prompt 23.627 s, seq 82633]
+
+23.627s seq=82633 fills=77880 dirty=33988 bad=30986 retry=8262 full=481 uart=3170
+compressed=8905
+prefetch=46294 offered=181296
+checks=31 steps=9

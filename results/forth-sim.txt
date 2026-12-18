@@ -1,0 +1,143 @@
+0 addr=00000000 R0 W0
+
+OpenSBI v1.3
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : LiteX / VexRiscv-SMP
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 40000000Hz
+Platform Console Device   : litex_uart
+Platform HSM Device       : ---
+Platform PMU Device       : ---
+Platform Reboot Device    : ---
+Platform Shutdown Device  : ---
+Platform Suspend Device   : ---
+Platform CPPC Device      : ---
+Firmware Base             : 0x40f00000
+Firmware Size             : 306 KB
+Firmware RW Offset        : 0x40000
+Firmware RW Size          : 50 KB
+Firmware Heap Offset      : 0x44000
+Firmware Heap Size        : 34 KB (total), 2 KB (reserved), 8 KB (used), 23 KB (free)
+Firmware Scratch Size     : 4096 B (total), 452 B (used), 3644 B (free)
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0xf0018000-0xf001bfff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0xf0010000-0xf0017fff M: (I,R,W) S/U: ()
+Domain0 Region02          : 0x40f40000-0x40f4ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x40f00000-0x40f3ffff M: (R,X) S/U: ()
+Domain0 Region04          : 0x00000000-0xffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x40000000
+Domain0 Next Arg1         : 0x40ef0000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : unknown
+Boot HART Base ISA        : rv32ima
+Boot HART ISA Extensions  : zicntr
+Boot HART PMP Count       : 0
+Boot HART PMP Granularity : 0
+Boot HART PMP Address Bits: 0
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x00000222
+Boot HART MEDELEG         : 0x0000b101
+Linux version 6.12.0 (root@build) (riscv64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #5 Thu Dec 17 15:28:40 UTC 2026
+Machine model: QuadRF ECP5 VexRiscv
+SBI specification v1.0 detected
+SBI implementation ID=0x1 Version=0x10003
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+earlycon: sbi0 at I/O port 0x0 (options '')
+printk: legacy bootconsole [sbi0] enabled
+10000000 addr=401633bc R777920 W614244
+20000000 addr=4043fe9c R1813232 W1681852
+30000000 addr=4017e8c0 R4384336 W2192604
+Kernel memory protection not selected by kernel config.
+40000000 addr=4007603c R4698880 W3148540
+QuadRF RV32 Linux
+qr> forth
+: square dup * ;
+: power square swap square + ;
+3 4 power .
+accelerate power
+5 12 power .
+verify
+bench
+: mix 9 * 3 + ;
+accelerate mix
+7 mix .
+bench
+: k 2 3 + 4 * ;
+accelerate k
+k .
+: quad square square square square ;
+accelerate quad
+3 quad .
+bench
+:Forth | FPGA fabric online
+: square dup * ;   accelerate square   7 square .
+words   .s   see NAME   circuit   verify   bench   bye
+ok> ok> ok> 25 huge quad square ;
+accelerate huge
+: two dup ;
+accelerate two
+3 quad .
+bye
+mem
+
+ok> FPGA power ( x y -- n3 )
+n0 = y * y
+n1 = x * x
+n2 = n0 + n1
+n3 = n2
+256/256 FPGA results match software
+ok> 169
+ok> 256/256 FPGA results match software
+ok> 50000000 addr=401834f8 R5606448 W3763461
+10000 calls: FPGA 14177 us, software 195347 us
+ok> ok> FPGA mix ( x -- n3 )
+n0 = 9
+n1 = x * n0
+n2 = 3
+n3 = n1 + n2
+256/256 FPGA results match software
+ok> 66
+ok> 60000000 addr=40419eb4 R6044272 W4546703
+10000 calls: FPGA 13780 us, software 132875 us
+ok> ok> FPGA k (  -- n3 )
+n0 = 20
+n1 = n0
+n2 = n0
+n3 = n0
+256/256 FPGA results match software
+ok> 20
+ok> ok> FPGA quad ( x -- n3 )
+n0 = x * x
+n1 = n0 * n0
+n2 = n1 * n1
+n3 = n2 * n2
+256/256 FPGA results match software
+ok> 43046721
+ok> 70000000 addr=401834f8 R6698576 W5253115
+10000 calls: FPGA 14795 us, software 253381 us
+ok> ok> Does not fit: needs 5 nodes, fabric has 4. Kept software word.
+ok> ok> Does not fit: leaves 2 results, needs exactly 1. Kept software word.
+ok> 43046721
+ok> qr> RAM test passed
+PASS cycles=75182001 reads=7115488 writes=5621389

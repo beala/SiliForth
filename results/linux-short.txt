@@ -1,0 +1,140 @@
+1.572s seq=1 cmd=00f00000 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.572s seq=2 cmd=00f00900 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.572s seq=3 cmd=00f40000 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.573s seq=4 cmd=00f00180 dirty=0 bad=2 retry=0 full=0 uart=0
+
+1.573s seq=5 cmd=00f00200 dirty=0 bad=2 retry=0 full=0 uart=0
+
+OpenSBI v1.3
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name             : LiteX / VexRiscv-SMP
+Platform Features         : medeleg
+Platform HART Count       : 1
+Platform IPI Device       : aclint-mswi
+Platform Timer Device     : aclint-mtimer @ 40000000Hz
+Platform Console Device   : litex_uart
+Platform HSM Device       : ---
+Platform PMU Device       : ---
+Platform Reboot Device    : ---
+Platform Shutdown Device  : ---
+Platform Suspend Device   : ---
+Platform CPPC Device      : ---
+Firmware Base             : 0x40f00000
+Firmware Size             : 306 KB
+Firmware RW Offset        : 0x40000
+Firmware RW Size          : 50 KB
+Firmware Heap Offset      : 0x44000
+Firmware Heap Size        : 34 KB (total), 2 KB (reserved), 8 KB (used), 23 KB (free)
+Firmware Scratch Size     : 4096 B (total), 452 B (used), 3644 B (free)
+Runtime SBI Version       : 1.0
+
+Domain0 Name              : root
+Domain0 Boot HART         : 0
+Domain0 HARTs             : 0*
+Domain0 Region00          : 0xf0018000-0xf001bfff M: (I,R,W) S/U: ()
+Domain0 Region01          : 0xf0010000-0xf0017fff M: (I,R,W) S/U: ()
+Domain0 Region02          : 0x40f40000-0x40f4ffff M: (R,W) S/U: ()
+Domain0 Region03          : 0x40f00000-0x40f3ffff M: (R,X) S/U: ()
+Domain0 Region04          : 0x00000000-0xffffffff M: (R,W,X) S/U: (R,W,X)
+Domain0 Next Address      : 0x40000000
+Domain0 Next Arg1         : 0x40ef0000
+Domain0 Next Mode         : S-mode
+Domain0 SysReset          : yes
+Domain0 SysSuspend        : yes
+
+Boot HART ID              : 0
+Boot HART Domain          : root
+Boot HART Priv Version    : unknown
+Boot HART Base ISA        : rv32ima
+Boot HART ISA Extensions  : zicntr
+Boot HART PMP Count       : 0
+Boot HART PMP Granularity : 0
+Boot HART PMP Address Bits: 0
+Boot HART MHPM Count      : 0
+Boot HART MIDELEG         : 0x00000222
+Boot HART MEDELEG         : 0x0000b101
+Linux version 6.12.0 (root@build) (riscv64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #4 Thu Dec 17 06:32:35 UTC 2026
+Machine model: QuadRF ECP5 VexRiscv
+SBI specification v1.0 detected
+SBI implementation ID=0x1 Version=0x10003
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+earlycon: sbi0 at I/O port 0x0 (options '')
+printk: legacy bootconsole [sbi0] enabled
+
+4.419s seq=10000 cmd=81fbbe00 dirty=4469 bad=3798 retry=242 full=49 uart=2616
+
+7.469s seq=20000 cmd=81fff380 dirty=8636 bad=7499 retry=315 full=52 uart=2616
+
+10.617s seq=30000 cmd=00248580 dirty=10596 bad=9180 retry=829 full=164 uart=2616
+
+13.516s seq=40000 cmd=0002db00 dirty=12429 bad=10775 retry=871 full=164 uart=2616
+
+16.408s seq=50000 cmd=00431d00 dirty=14080 bad=12197 retry=918 full=164 uart=2616
+
+19.332s seq=60000 cmd=0015a480 dirty=16894 bad=14621 retry=923 full=164 uart=2616
+
+22.213s seq=70000 cmd=00065700 dirty=18334 bad=15873 retry=962 full=165 uart=2616
+
+25.079s seq=80000 cmd=000a8600 dirty=19470 bad=16849 retry=1010 full=165 uart=2616
+
+28.299s seq=90000 cmd=8105b380 dirty=22568 bad=19684 retry=1579 full=165 uart=2616
+Kernel memory protection not selected by kernel config.
+QuadRF RV32 Linux
+qr>
+[prompt 30.922 s, seq 98671]
+help
+help  sh  mem  echo TEXT
+qr>
+[prompt 31.195 s, seq 99575]
+echo board-live
+board-live
+qr>
+[prompt 31.488 s, seq 100463]
+mem
+RAM test passed
+qr>
+[prompt 32.847 s, seq 104870]
+sh
+
+
+BusyBox v1.37.0 (2026-12-17 06:30:20 UTC) built-in shell (ash)
+
+rv32$
+[prompt 35.228 s, seq 113119]
+uname -smr
+Linux 6.12.0 riscv32
+rv32$
+[prompt 35.647 s, seq 114578]
+head -n 3 /proc/meminfo
+MemTotal:          29852 kB
+MemFree:           28700 kB
+MemAvailable:      27684 kB
+rv32$
+[prompt 37.662 s, seq 121462]
+echo linux-works > /tmp/check && cat /tmp/check
+linux-works
+rv32$
+[prompt 41.191 s, seq 133502]
+echo answer=$((6*7))
+answer=42
+rv32$
+[prompt 41.645 s, seq 135109]
+exit
+qr>
+[prompt 42.328 s, seq 137396]
+
+42.328s seq=137396 fills=131299 dirty=33740 bad=29468 retry=2011 full=286 uart=3170
+checks=31 steps=9

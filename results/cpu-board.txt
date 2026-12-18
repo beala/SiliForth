@@ -1,0 +1,9 @@
+interpreted step: 7 programs agree with the interpreter
+frozen CPU: 7 programs agree with the interpreter
+200000 loop passes: interpreter 4.70 s, Forth CPU 0.98 s
+spin on the CPU: 623375 passes in 8727250 clocks, 14.0 each. Waiting for memory: 0.0 each
+spin, Linux idle: 9524140 passes in 133337936 clocks, 13.9 each. Waiting for memory: 0.0 each
+Mandelbrot on the CPU: 1627073 passes in 26003569 clocks, 15.9 each. Waiting for memory: 1.9 each
+Mandelbrot, 1650 bytes: interpreter 12.08 s, Forth CPU 1.48 s
+]: Request d473fd99: 0 inputs, 151 gates
+]: Delivered seed 18 at 166.06 MHz, sha256 a3195f5770f701a7, 106 s after the request was seen
