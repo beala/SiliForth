@@ -1,71 +1,133 @@
 # SiliForth
 
-Linux on a QuadRF 25F FPGA with its memory and disk served by a Raspberry Pi, and a Forth that freezes its words into circuits.
+**Linux on an FPGA that can redesign the chip it is running on, from a Forth prompt, without rebooting.**
 
-**Linux 6.12.0 boots on the physical FPGA.** A single RV32IMA VexRiscv hart runs at 40 MHz with Sv32, a timer, a serial console and a 64 KiB write-back cache. The Raspberry Pi 5 serves RAM over CSI-2 and DSI. It does no guest instruction emulation. Linux sees 32 MiB of the 128 MiB backing store. The root filesystem lives in guest RAM.
+Type a Forth word. Type `freeze`. Three minutes later the FPGA under the running Linux is swapped for a new one that contains a circuit made for that word. Your shell, your files and your Forth session are still there. The pause is about 7 seconds.
 
-A 76-second hardware replay of the previous 23.5-second build can be rendered to build/QuadRF-Linux.mp4, which is not kept in the repository. The terminal and counters come from [timed PTY output](results/console.jsonl). The replay filters repetitive loader diagnostics, splits telemetry from console text, and adds captions and diagrams. The raw file retains the loader warnings. To render again use python3 demo/render.py with Pillow, JetBrains Mono, DejaVu Sans and FFmpeg. To capture another demo on the initialized board use bash demo/stage.sh with pexpect and password authentication. It writes build/record/events.jsonl. Review it before replacing the recording. The demo spaces scripted commands by 1.8 seconds and samples counters every 160 ms.
+![Mandelbrot drawn by a stack CPU that was written in Forth and frozen into the FPGA](results/cpu-board.png)
 
-## Browser dashboard
+*The dashboard after `freeze cpu`: a stack CPU written in about 30 lines of Forth, now a circuit, drawing Mandelbrot. The yellow graph is that circuit.*
 
-Run `./web/deploy.sh` to launch the temporary [LAN dashboard](web/README.md) on the Pi. Open the address it prints to boot Linux, type in the serial terminal, explore the live address map and replay prefetch decisions, and restore the radio. Only use this HTTP interface on a trusted LAN. Rebooting the Pi removes it.
+It runs on a [QuadRF](https://github.com/ScaleRF/QuadRF), an open phased-array radio kit from ScaleRF: a small Lattice ECP5-25F FPGA wired to a Raspberry Pi 5 by a camera cable and a display cable. The board was built to be an RF camera. This project borrows its FPGA and uses those two cables for something else entirely. The radio stays off.
 
-## Start a session
+## What it does
 
-With the tested files in build/ on this workstation, run from the project root.
+- **Linux 6.12 on a 24k-LUT FPGA with no RAM chip.** A 40 MHz RISC-V core (RV32IMA VexRiscv, with an MMU) boots a real kernel to a shell in about 20 seconds. The FPGA has no memory to speak of, so all 32 MiB of RAM lives on the Pi and is paged in over the two video cables. The Pi emulates nothing; it only serves memory.
+- **Hot-swapping the hardware under a running OS.** Because RAM lives on the Pi, the whole FPGA can be reprogrammed while Linux is suspended. Processes, files and open sessions carry over.
+- **Forth words become circuits.** `freeze NAME` turns a Forth definition into Verilog, builds a new FPGA image around it, swaps it in, and checks the circuit against the software word before using it.
+- **A CPU written in Forth, running as hardware.** [demo/cpu.fs](demo/cpu.fs) describes a stack CPU as a Forth word. Frozen, it runs compiled Forth about six times faster than the interpreter on the RISC-V core, and new programs need no rebuild.
+- **Game of Life as a coprocessor.** An 8x8 grid runs at about 2 million generations a second next to Linux. A 1024x1024 grid lives in Pi memory and streams through the FPGA ([video](results/lifebig-board.mp4)).
+- **Memory over MIPI.** The FPGA asks for memory by pretending to be a camera, and the Pi answers by drawing bytes on a "display". A cache miss costs about 0.12 ms. The first version took 19 ms.
+- **SSH, networking and a disk, with no extra hardware logic.** The guest has an address on your LAN and a persistent 1 GiB disk. `ssh root@<address>` gets a shell; `ssh root@<address> forth` gets the Forth.
 
-```sh
-./run-linux.sh
-```
-
-Site settings live in `site.env`, which Git ignores: copy [site.env.example](site.env.example) and fill in the Pi, the dashboard address and the build host. The launcher uses SSH to `QUADRF_HOST` and checks the artifact hashes. It stages the files in a private temporary directory, compiles a temporary CSI module against the running Pi kernel and invokes a transient service. It logs in with the project key in keys/pi_ed25519 when that file exists. The key is ignored by Git, so a fresh clone needs its own key installed on the Pi. It needs the existing initialized factory radio configuration, passwordless sudo on the Pi and exclusive access to both streams. The radio GUI pauses during the session. See the restoration notes below before running it.
-
-Wait for `qr>` and enter `sh` for BusyBox. A typical session looks like this.
+## Synthesizing a new coprocessor on the fly
 
 ```text
-qr> sh
-rv32$ uname -smr
-Linux 6.12.0 riscv32
-rv32$ head -n 3 /proc/meminfo
-rv32$ echo linux-works > /tmp/check && cat /tmp/check
-linux-works
-rv32$ exit
-qr> mem
-RAM test passed
+ok> : poly dup dup * 3 * swap 5 * + 7 + ;
+ok> freeze poly
+Build requested for poly, 8 gates. Waiting here, about 3 minutes. Enter stops waiting.
+[build: synthesising, about 3 minutes in all]
+[build: placing and routing 4 seeds]
+[circuit built in 185 s: reloading the FPGA]
+Resumed
+Fabric 51465231 -> 51465232
+Frozen poly: 256/256 native results match software
+ok> 2 poly .
+29
 ```
 
-**Ctrl-] ends the session and restores factory operation.** Allow the wrapper to finish. Interactive sessions have no time limit. The Pi fan runs at full speed during the session and for two minutes after restoration. The [watchdog](web/README.md) monitors the Pi CPU, fan and memory server. Files in the guest disappear on shutdown. Guest time pauses during external memory and console stalls, so guest-reported durations can differ substantially from wall time. This is a single-user experimental kernel with no network, persistent disk, virtual consoles, PTYs or job control. The kernel reports that memory protection is disabled in this configuration. Use trusted programs and data.
+What happened there:
 
-See the [interactive hardware transcript](results/interactive.txt) for a session with the PTY launcher. For a bounded automated boot and command test use `./run-linux.sh shell-test`. The shorter `./run-linux.sh test` stops after the RAM test. Override QUADRF_HOST only for an equivalent, verified board and QUADRF_KNOWN_HOSTS for a different SSH host-key file.
+1. Forth reduced the word to a graph of operations and sent it out through the console.
+2. A build machine wrote a Verilog module for the graph and built the whole FPGA image, RISC-V core included, with Yosys and nextpnr. Synthesis does not run on the 40 MHz core.
+3. Linux suspended itself and pushed its modified cache lines back to the Pi. The Pi reprogrammed the FPGA over JTAG.
+4. The new FPGA came up, found a resume pending and returned to the kernel. Forth found its circuit, tested it on 256 inputs against the software word, and from then on calls go to hardware.
 
-## Physical measurements
+The same command scales up. A word with loops and memory becomes a small state machine. A word that is a CPU becomes a CPU:
 
-**The prefetch build reached the Linux prompt in 16.62 and 16.68 seconds on the board.** The clock starts when the Pi memory server is ready, after SSH staging, FPGA programming and predictor setup. The guest images are unchanged. Run `./run-linux.sh shell-test` with the default profile, or `QUADRF_PREFETCH=0 ./run-linux.sh shell-test` for the same bitstream with nonzero prefetch disabled. Both modes retain zero prediction, faster writeback CRC and earlier DSI publication.
+| Frozen word | What it is | Measured on the board |
+|---|---|---|
+| `power` (routed, no rebuild) | Two multiplies and an add | 1.4 µs a call against 23 µs interpreted |
+| `life` | 8x8 Game of Life, every cell at once | 1.98 million generations a second |
+| `life` in [life32.fs](demo/life32.fs) | 32x32 Life in Pi-backed memory | about 27,500 generations a second |
+| `mandel` | The whole Mandelbrot renderer, loops and output | 1,650 bytes match software |
+| `cpu` | A stack CPU, described in Forth | Mandelbrot in 1.25 s against 7.67 s interpreted |
 
-| Hardware test | Linux prompt | BusyBox after help, echo, mem | Nine commands complete |
-|---|---:|---:|---:|
-| [Prefetch off](results/linux-stream-off.txt) | 19.630 s | 22.480 s | 27.203 s |
-| [Prefetch on](results/linux-stream-first.txt) | 16.618 s | 19.241 s | 23.511 s |
-| [Prefetch repeat](results/linux-stream.txt) | 16.680 s | 19.262 s | 23.627 s |
+To be exact about the claim: the CPU written in Forth is a coprocessor. The RISC-V core that runs Linux is ordinary Verilog. It is rebuilt and swapped along with everything else on each freeze, but Forth does not describe it.
 
-The repeat reported 38,140 speculative hits and 48,998 demand fills before the first prompt. Without nonzero prediction the server handled 87,058 demand fills. Predicting streams saved about three seconds in this comparison. It also raised retries across the full script from 1,608 to 8,262. Many predictions go unused and the profile is specific to this guest workload.
+## Memory over two video cables
 
-### Earlier hardware runs
+```text
+                 CSI-2, the camera link: requests and dirty lines
+   +----------------+ ---------------------------------> +-----------------+
+   | ECP5-25F FPGA  |                                    | Raspberry Pi 5  |
+   | RISC-V + Linux |                                    | guest RAM, disk,|
+   | 64 KiB cache   | <--------------------------------- | network, JTAG   |
+   +----------------+   DSI, the display link: memory    +-----------------+
+                        lines sent as pixels
+```
 
-The [128-byte row test](results/linux-short.txt) and [original 1,024-byte row test](results/linux-hardware.txt) ran the same nine commands with identical guest images. A [repeat test](results/linux-short-repeat.txt) reached qr> in 30.89 s and finished in 42.53 s. Times below start at server readiness after staging and FPGA programming. They include the initial link delay.
+The FPGA keeps a 64 KiB cache. On a miss it sends a request as a tiny camera frame. The Pi answers by writing the line into a framebuffer row that the display link is about to scan out. Every record in both directions carries a CRC32, and a missed reply is simply drawn again.
 
-| Milestone | Original CSI | Short CSI | Short CSI + new DSI |
-|---|---:|---:|---:|
-| First RAM request | 1.58 s | 1.57 s | 1.57 s |
-| First qr> prompt | 50.71 s | 30.92 s | 23.53 s |
-| BusyBox prompt after help, echo and mem | 58.03 s | 35.23 s | 26.93 s |
-| Return from BusyBox after all checks | 69.93 s | 42.33 s | 32.47 s |
+The parts I like most:
 
-The [new DSI benchmark](results/linux-dual.txt) used the same guest and no demo pauses. The 128 KiB RAM test took 1.11 s. The server handled 129,581 commands including 124,190 fills (8,850 compressed) and 33,918 writebacks, averaging 0.25 ms per command including guest execution. The recording separately reached the prompt in about 23.6 s.
+- **A real display receiver in the FPGA.** The link's 350 MHz clock drives a 1:7 deserialiser, so the FPGA reads true bytes at 700 Mbit/s. At start-up it sweeps its own input delay, counts rows with good checksums at each setting, and parks in the middle of the good range.
+- **One row, nine answers.** A display row has room for nine cache lines, so the Pi sends the line that was asked for plus up to eight it expects to be asked for next.
+- **12 microsecond requests.** A request frame is three short lines. If a dirty line has to be evicted, it rides along in the same frame.
+- **The Pi predicts.** It replays a trace of a previous boot, and after boot it learns which lines follow which. Lines that are all zeros are never sent: a bitmap describes the zero lines of a whole 16 KiB region.
+- **Devices for free.** A disk block or a network packet is just a page of guest memory, and guest memory is already on the Pi. So the Pi copies the block or packet in place and the FPGA only has to forget or flush 32 cache lines. The disk and the network needed no new link.
 
-The 128 KiB memory test exceeds both L1 and L2. Prompt-to-prompt times with short rows included 0.27 s for help, 0.42 s for uname, 1.36 s for mem and 3.53 s for a file write and cat. The first Linux build took [271 seconds](results/linux-hardware-first.txt) to finish its smaller test. Disabling unneeded terminal devices was the biggest kernel improvement. The original [one-word transport](results/mipi.txt) averaged 19.27 ms per transaction. The short CSI baseline handled 137,396 commands, including 131,299 line fills and 33,740 piggybacked dirty writebacks, in 42.33 seconds. The mean interval is about 0.31 ms across all command types. It includes guest computation.
+| | Round trip for one memory request |
+|---|---:|
+| First working transport | 19.27 ms |
+| Short camera rows | about 0.31 ms |
+| Pulse-coded display link with prefetch | about 0.21 ms |
+| Clocked display link, 12 µs requests | 0.12 ms median |
 
-## Forth with a hardware word
+The first Linux build took 271 seconds to pass its test. [HISTORY.md](HISTORY.md) has the older measurements and protocols.
+
+## A normal Linux box, more or less
+
+```sh
+ssh root@<address>            # about 12 seconds to connect on a 40 MHz CPU
+mount -t ext2 /dev/qda /mnt   # 1 GiB, kept on the Pi between sessions
+wget http://example.com/
+echo '2 3 + .' | ssh root@<address> forth
+```
+
+- **Network:** set `QUADRF_GUEST` in `site.env` to an unused address on the Pi's network. The Pi answers for that address and forwards, and gives the guest its name server, the time and entropy. Without the setting only the Pi can reach the guest, at 10.118.0.2. The link carries bare IP, so there is no DHCP.
+- **SSH:** dropbear, key login only. Put the public keys that may log in into `keys/guest_authorized_keys` before building the root filesystem. Transfers run at about 20 KiB/s.
+- **Disk:** `/dev/qda` is an image file on the Pi (`QUADRF_DISK`). A 1 MiB file written in one session read back with the same SHA-256 in the next. Run `sync` before stopping a session.
+- **Userland:** BusyBox with a shell, vi, wget, nc, httpd, top, awk, sed, tar and the usual file tools. About 25 MiB of RAM is free after boot.
+- **Limits:** one hart, 32 MiB, a root filesystem held in RAM, and the guest clock stops while the FPGA is being swapped. This is an experiment. Run trusted programs on a trusted network.
+
+## Run it
+
+You need a QuadRF with its Pi 5, and a Linux machine with the [build tools](#build-and-test). Copy [site.env.example](site.env.example) to `site.env` and fill in the Pi, the dashboard address and the build host.
+
+```sh
+./web/deploy.sh      # puts the dashboard on the Pi and prints its address
+```
+
+Open that address, click **Boot Linux** and type in the terminal. `sh` is BusyBox, `forth` is the Forth, and the buttons under the terminal walk through every demo. **Stop & restore** puts the factory radio image back. Details are in [web/README.md](web/README.md). Without a browser, `./run-linux.sh` gives the same console over SSH and Ctrl-] ends it.
+
+Everything loaded onto the FPGA is volatile. Nothing here writes flash, and a reboot of the Pi restores the stock board. Read [Factory safeguards](#factory-safeguards) first.
+
+---
+
+# Details
+
+- [The Forth](#the-forth)
+- [Reloading the FPGA under a running Linux](#reloading-the-fpga-under-a-running-linux)
+- [Freezing](#freezing)
+- [Memory path](#memory-path)
+- [Disk and network](#disk-and-network)
+- [Build and test](#build-and-test)
+- [Factory safeguards](#factory-safeguards)
+
+[FORTH.md](FORTH.md) is the language reference. [IDEAS.md](IDEAS.md) has the architecture notes, [PROGRESS.md](PROGRESS.md) the full log of what was tried and measured.
+
+## The Forth
 
 At `qr>` enter `forth` for a small 32-bit Forth inside PID 1. The original straight-line subset includes numbers, `+ - * and or xor`, `dup drop swap over rot`, and earlier definitions, which are inlined. `accelerate NAME` routes one word onto a four-node array in the FPGA ([rtl/fabric.sv](rtl/fabric.sv)) by writing registers, with no rebuild, then checks it against the software definition on 25 corner cases and 231 random inputs. After that the word runs in hardware when typed at the prompt. `verify` repeats the check and `bench` times 10,000 calls each way.
 
@@ -93,29 +155,15 @@ A word fits if it takes at most two inputs, leaves one result and needs at most 
 
 ## Reloading the FPGA under a running Linux
 
-At `qr>` enter `suspend`. Linux freezes its processes and saves the processor state into RAM. The firmware pushes every modified line of the FPGA-side cache back to the Pi and signals the memory server, which reprograms the FPGA and restarts the link. The new image resets into the firmware, which sees a resume is pending and returns to the kernel. Guest RAM never leaves the Pi, so processes, files and the Forth dictionary carry over. The pause is about 7 seconds: 5 for the JTAG load and CSI module, 1.6 for the link and 0.3 for the kernel.
+At `qr>` enter `suspend`. Linux freezes its processes and saves the processor state into RAM. The firmware pushes every modified line of the FPGA-side cache back to the Pi and signals the memory server, which reprograms the FPGA and restarts the link. The new image resets into the firmware, which sees a resume is pending and returns to the kernel. Guest RAM never leaves the Pi, so processes, files and the Forth dictionary carry over. The pause is about 7 seconds: 5 for the JTAG load and camera driver, 1.6 for the link and 0.3 for the kernel.
 
 `./run-linux.sh reload-test` does this twice with the same image and checks a file, a background process, a routed Forth word and the RAM test afterwards. See [results/reload-same-image.txt](results/reload-same-image.txt).
 
 Guest clocks do not advance across the pause. If a reload fails the server exits and the wrapper restores the factory image, which ends the guest. A guest that suspends with no server listening waits forever.
 
-## Freezing a Forth word into its own circuit
+## Freezing
 
-`accelerate` routes a word onto four fixed nodes. `freeze NAME` has no such limit: it asks for a new FPGA image that contains a circuit made for that word.
-
-```
-ok> : poly dup dup * 3 * swap 5 * + 7 + ;
-ok> freeze poly
-Build requested for poly, 8 gates. Waiting here, about 3 minutes. Enter stops waiting.
-[build: synthesising, about 3 minutes in all]
-[build: placing and routing 4 seeds]
-[circuit built in 185 s: reloading the FPGA]
-Resumed
-Fabric 51465231 -> 51465232
-Frozen poly: 256/256 native results match software
-ok> 2 poly .
-29
-```
+`accelerate` routes a word onto four fixed nodes. `freeze NAME` has no such limit: it asks for a new FPGA image that contains a circuit made for that word. The transcript is at the top of this page. In more detail:
 
 1. Forth reduces the word to a graph of operations, the same one `accelerate` uses, and sends it to the Pi as a hidden console line. It then waits at that spot.
 2. The build agent on the workstation (user service `quadrf-freeze`, or `python3 linux/freeze.py agent`) picks the request up, writes a Verilog module for the graph, and builds the whole FPGA image on the build host with four routing seeds at once. Its progress appears in the terminal and as the dashboard's status.
@@ -146,13 +194,11 @@ Up to four named cells share a bank. A frozen state transition supports up to tw
 
 ### Game of Life as a coprocessor
 
-[demo/life.fs](demo/life.fs) keeps an 8x8 wrapping grid in two registers and computes every cell of the next generation at once. `freeze life` turns the whole rule into one 117-gate circuit that runs by itself at 5 clocks per generation, about 7.9 million generations a second on the board. Linux only looks in.
+[demo/life.fs](demo/life.fs) keeps an 8x8 wrapping grid in two registers and computes every cell of the next generation at once. `freeze life` turns the whole rule into one 117-gate circuit that runs by itself. Linux only looks in.
 
 In the browser use **Define Life**, **Freeze life** and **Start life**. The machine idles until it is given fuel. **Watch 4** shows four generations one at a time, **Run free** lets it go, **Peek** samples a consistent grid with its generation number and **Pause** stops it. From a serial prompt the same words are `life`, `4 watch`, `-1 fuel !`, `peek`, `gen @ .` and `0 fuel !`.
 
-On the board the free run measured about 1.98 million generations per second from two readings of `gen` 10 s apart, against 2.0 million expected at 40 MHz. The grid matched an independent cell-by-cell rule at every sampled generation, including after a second suspend and FPGA reload. See [results/life-board.txt](results/life-board.txt) and [results/life-board.png](results/life-board.png).
-
-A frozen circuit may now use 256 gates and the dictionary holds 16,384 instructions. Writing a register while a machine runs halts it between steps, swaps the bank and restarts it.
+On the board the free run measured about 1.98 million generations per second from two readings of `gen` 10 s apart. The grid matched an independent cell-by-cell rule at every sampled generation, including after a second suspend and FPGA reload. See [results/life-board.txt](results/life-board.txt) and [results/life-board.png](results/life-board.png).
 
 ### Coprocessor memory and machines
 
@@ -166,17 +212,17 @@ On the board the frozen machine runs about 20,000 generations per second while i
 
 [demo/lifebig.fs](demo/lifebig.fs) is the same idea at 1024x1024: 32 words per row, so one row is one cache line, and two pages of 128 KiB that swap. That is four times the FPGA's whole cache, so the grid lives on the Pi and streams through. Use **Define big Life**, **Freeze life** (it checks 64 generations of a four-row strip), **Fill 1024 rows**, **Start life** and **Run free**. The **Life grid** tab draws the Pi's copy of the grid twice a second, and **Pause & sync** pushes the last rows out of the cache for an exact picture. The dashboard can read only the first MiB of coprocessor memory, never Linux memory.
 
+![A 1024x1024 Life grid held in Pi memory and computed by a frozen machine](results/lifebig-grid.png)
+
 ### A Forth CPU, written in Forth
 
 [demo/cpu.fs](demo/cpu.fs) is a stack CPU described in Forth and frozen with the same tools. Its word `step` runs one instruction from a 1,024-cell code memory inside the circuit (`c@`), with its stacks in a 512-cell RAM beside it (`s@` and `s!`). Frozen as `cpu` it runs compiled Forth words: `run NAME` translates a word, runs it there and brings back the stack and output. New programs need no rebuild. In the browser: **Define CPU**, **Freeze cpu**, then for example **Run mandel on CPU** after **Define Mandelbrot**.
 
 `step` is ordinary Forth, so before any build the same `run` works by interpreting it, and the freeze is checked against it instruction by instruction. See the CPU section of [FORTH.md](FORTH.md).
 
-On the board the CPU takes 14 clocks an instruction, about 2.8 million a second. Mandelbrot runs in 1.5 s on it against 12.3 s in the Linux-side interpreter, and a counted loop of 600,000 instructions in 0.2 s of circuit time. `timing` prints these counts from the circuit. An earlier version fetched each instruction through the cache Linux shares and took 74 clocks, because a fetch had to wait whenever a Linux cache miss was in flight. See [results/cpu-board.txt](results/cpu-board.txt).
+On the board the CPU takes 14 clocks an instruction, about 2.8 million a second. In the latest run seven test programs agreed between the interpreted `step` and the frozen CPU, Mandelbrot took 1.25 s on it against 7.67 s in the Linux-side interpreter, and 200,000 loop passes took 0.48 s against 2.97 s. `timing` prints the clock counts from the circuit. An earlier version fetched each instruction through the cache Linux shares and took 74 clocks, because a fetch had to wait whenever a Linux cache miss was in flight. See [results/cpu-board.txt](results/cpu-board.txt).
 
 Selects, bitwise operations and constant shifts are cheap, so the generator lets a few of them follow one another inside a clock and registers everything else. That roughly halved the clocks every frozen word needs.
-
-Measured before building this: a cache miss costs about 0.21 ms (4,700 round trips per second when saturated), and idle Linux alone makes about 1,500 misses per second. So the link is busy about a third of the time and the whole 64 KiB cache turns over in well under a second. A machine with a small working set mostly hits. One that wanders will mostly wait for the Pi.
 
 ### Mandelbrot in Forth
 
@@ -210,6 +256,26 @@ Run these checks from the repository root.
 * `python3 sim/test_native.py` uses those requests with Icarus Verilog to test the fabric registers, arithmetic, branch selection, output ordering and timeout.
 * `bash sim/mandelbrot.sh` requires a built Linux guest, the CPU sources and Verilator. It boots with the generated renderer already present, emulates the agent reply and reset, compares the Linux drawing to the host picture and runs the RAM test. The simulated reload retains the same hardware on both sides. Pass `pixel` to run the original pixel-only check.
 
+## Memory path
+
+- **Boot:** a reset trampoline jumps to OpenSBI at 0x40f00000. The Pi preloads the kernel at 0x40000000, the device tree at 0x40ef0000 and the root filesystem at 0x41000000. Bit 31 selects uncached I/O. The UART is at 0xf0001000, CLINT at 0xf0010000 and PLIC at 0xf0c00000.
+- **Cache:** eight ways, 64 sets, 128-byte lines, tree PLRU replacement, write-back. On a miss the FPGA holds the bus until a checked line arrives or it can tell the line is all zeros. A dirty victim rides with the request, and the Pi commits it before serving the fill.
+- **FPGA to Pi, the camera link:** a frame is three RAW8 lines of 128 bytes, 12 microseconds in all. Each line holds eight 16-byte records with a serial number, a type and a CRC32. Sixteen records can carry a victim line and one carries the command. The Pi loads a temporary copy of its camera driver set to this geometry.
+- **Pi to FPGA, the display link:** the Pi maps the display's scanout and, using vblank timestamps, writes replies into the rows about to be sent. A reply record is a sync word, a tag, a hint naming the next line, 128 data bytes and a CRC32. A row carries up to nine: the line asked for, then predicted ones.
+- **The receiver:** [linux/clocked.sv](linux/clocked.sv) takes the link's own 350 MHz clock through an edge-clock divider into a 1:7 input deserialiser on one data lane. At start it tries 32 input delays 100 ps apart for 26 ms each and keeps the middle of the longest run that scores well. In use 99.2 to 99.6% of records pass their CRC and the rest are repeated.
+- **Fallbacks:** two older receivers that sample the lane without its clock are still in the image. The files `build/dense` and `build/legacy` on the Pi select them.
+- **Zero lines:** for an all-zero fill the Pi sends a bitmap of the zero lines in the surrounding 16 KiB. The FPGA uses it only for a miss with a clean victim, and any dirty eviction invalidates it.
+- **Prediction:** the Pi matches recent addresses against [linux/boot.trace](linux/boot.trace), a list of line addresses from an earlier boot with no memory contents. After boot it also learns which seven lines followed each line last time. All predicted bytes come from current Pi memory. A predicted line is used only if it matches the next miss.
+- **Console:** output bytes are acknowledged and up to 15 input bytes are batched per poll. Sequence numbers are scoped to one powered session. There is no reconnection.
+
+## Disk and network
+
+Both ride on one mechanism, a device request: the guest writes a number at 0xf0001010, a guest page at 0xf0001014 and an operation at 0xf0001018, which is held until the Pi replies. Before the request leaves, the cache walks the page's 32 lines. If the Pi is about to write the page they are forgotten. If the Pi is about to read it the dirty ones are sent home first.
+
+- **Disk** ([sw/qr_disk.c](sw/qr_disk.c)): one request a 4 KiB block. A new image is created sparse with an ext2 filesystem. The disk costs about 0.7 s a MiB; reading a file is limited by Linux moving data through the 64 KiB cache.
+- **Network** ([sw/qr_net.c](sw/qr_net.c)): the same requests with the top bit of the number set. The other end is a tunnel device on the Pi. The Pi cannot interrupt the guest, so the guest asks on every timer tick whether a packet is waiting. That polling costs a few percent of CPU speed and gives inbound packets 35 to 70 ms of delay.
+- **On the guest's LAN address:** the Pi adds a route to the tunnel, answers ARP for the address and switches forwarding on for those two interfaces only. It undoes all three when the session ends.
+
 ## Build and test
 
 Use a build host or container with the tools below, named in `site.env` as `BUILD_SSH`, `BUILD_ENTER` and `BUILD_TREE`. The tested Debian 13 setup has OSS CAD Suite in /opt, Git, curl, xz-utils, bzip2, rsync, build-essential, Python 3, Verilator, Icarus, gcc-riscv64-linux-gnu, gcc-riscv64-unknown-elf, device-tree-compiler, bc, flex, bison, libelf-dev and libssl-dev. Run inside a clean source directory.
@@ -218,78 +284,24 @@ Use a build host or container with the tools below, named in `site.env` as `BUIL
 bash linux/all.sh
 ```
 
-The script fetches pinned CPU RTL, tests the link and cache, routes the 25F design with seed 18, builds Linux, OpenSBI, musl and BusyBox, creates the root filesystem and hashes the deployment files. The FPGA build uses Yosys, nextpnr-ecp5 and ecppack. Check the final clock reports on every rebuild. The tested design with the Forth fabric used 11,775 combinational cells, 6,687 flip-flops, 52 of 56 EBRs and 16 of 28 multipliers. Post-route estimates were 180.41 MHz for the 160 MHz serializer fabric and 70.29 MHz for the 40 MHz system domain. Before the fabric it used 8,934 cells, 5,947 flip-flops and four multipliers.
+The script fetches pinned CPU RTL, tests the link and cache, routes the 25F design, builds Linux, OpenSBI, musl and BusyBox, creates the root filesystem and hashes the deployment files. The FPGA build uses Yosys, nextpnr-ecp5 and ecppack. Check the final clock reports on every rebuild: the 160 MHz serialiser logic has little margin, and the current design routes at 173 to 182 MHz across seeds. `sw/dropbear.sh` builds the SSH server and is run after `sw/busybox.sh`.
 
-Transfer build/linux/{top.svf,SHA256SUMS} and build/{Image,fw_jump.bin,root.cpio,quad.dtb} back to the same relative paths on the workstation. These generated artifacts are ignored by Git. For simulation after building, run `bash sim/build.sh && obj_dir/Vsoc`. Set TRACE to a path to capture guest bus addresses and use `g++ -O3 sim/profile.cpp -o build/profile && build/profile "$TRACE"` to sweep cache parameters. This profiler models LRU. The hardware chooses victims round-robin. The Verilator simulation uses ideal RAM. The cache and link have a separate test in sim/cache.sh.
+Transfer build/linux/{top.svf,SHA256SUMS} and build/{Image,fw_jump.bin,root.cpio,quad.dtb} back to the same relative paths on the workstation. These generated files are ignored by Git.
 
-## Memory path
+The build agent for `freeze` is `python3 linux/freeze.py agent` on the workstation. It needs SSH access to the Pi and the build host.
 
-- A reset trampoline jumps to OpenSBI at 0x40f00000. The Pi preloads the kernel at 0x40000000, DTB at 0x40ef0000 and initramfs at 0x41000000. Bit 31 selects uncached I/O. The UART is at 0xf0001000, CLINT at 0xf0010000 and PLIC at 0xf0c00000.
-- An eight-way 64-set cache with tree PLRU replacement handles byte writes locally. On a miss, the FPGA holds Wishbone until four checked 32-byte fragments arrive or it can reconstruct an all-zero line. A dirty victim rides with the request. The Pi validates all fragments before committing the eviction and serving the fill.
-- The FPGA generates 17-line RAW8 frames. The first 16 lines contain the optional victim, and the last line holds a command. Each record includes a 24-bit sequence, fragment identifier and CRC32. Frames can straddle a buffer change. The server rejects mixed generations and waits for the repeated frame. The transcript's bad counter includes those rejected records. The temporary module sets the CSI geometry to 17 rows of 128 bytes in a copy of the installed driver. Each row still carries one 16-byte record. Reducing padding and idle time cuts each frame from 121.6 to 45.6 microseconds (19 slots including frame start and end, 384 ticks each at 160 MHz).
-- For all-zero fills the Pi sends one repeated part 4 with a 128-bit bitmap of zero lines in the surrounding aligned 16 KiB region. This speculatively prefetches information about adjacent lines without reading additional MIPI rows. The FPGA consults the bitmap only after a directory miss with a clean victim. Any dirty eviction invalidates it. The Pi computes a replacement bitmap after committing the writeback. Only the server modifies the backing buffer.
-- The Pi matches up to eight recent addresses against linux/boot.trace, breaking ties by proximity to the last match. This file contains 87,584 little-endian 32-bit offsets from a prior boot with nonzero prediction disabled. Bit 31 marks a dirty victim and bit 30 marks nonzero data. The file contains no RAM payloads. All speculative bytes come from current Pi memory after writeback. The server can send up to seven predicted lines, with sequential fallback for unknown addresses.
-- The FPGA has one line of speculative storage outside L2. Each CRC-checked hint names the next line, whose four fragments must match the same request sequence and next stream position. Only a matching directory miss with a clean victim can consume the buffered line. Incomplete data times out after 160 microseconds, causing a normal request. A new demand or UART request resets the stream. The next RAM command reports consumed depth in the low three alignment bits, so hits immediately before UART traffic may go uncounted.
-- The Pi presents an all-black stream frame to select the correct DRM plane, verifies RGB888 geometry, then maps only the QuadRF DSI scanout. Using vblank timestamps it updates rows near the estimated scan position and repeats a response if a fragment is missed. White pulses and black gaps of 2, 4, 6 or 8 pixels carry two bits each. Each 44-byte packet has a tag, a stream position and next-line hint word, 32 bytes of data and CRC32. The host complements all symbols if this shortens the packet, indicated by a 24-pixel preamble instead of 16 pixels. This bounds the body to 880 pixels. CRC and sequence checks protect against torn rows. The server clears the frame on exit.
-- The console uses acknowledged output bytes and batches up to 15 input bytes per poll. The 24-bit sequence is scoped to a powered session. There is no reconnection or persistent write journal.
+Tests that need no board:
 
-## Disk
+- `bash sim/cache.sh` checks the cache and the link's packing and unpacking in Icarus Verilog.
+- `bash sim/clocked.sh`, `bash sim/dense.sh` and `bash sim/csi.sh` check the display receivers and the camera transmitter.
+- `bash sim/forth.sh` checks the Forth compiler and the circuit generator with plain gcc, including 200,000 random words against an independent evaluator.
+- `python3 sim/test_native.py` runs generated circuits in Icarus Verilog.
+- `bash sim/build.sh && obj_dir/Vsoc` boots the guest in Verilator with ideal RAM. `bash sim/mandelbrot.sh` boots it with a frozen renderer present.
 
-Linux has a persistent disk, /dev/qda, backed by a 1 GiB image file on the Pi (`QUADRF_DISK`, by default /var/lib/quadrf-linux/disk.img). A new image is created sparse with an ext2 filesystem.
-
-```sh
-mount -t ext2 /dev/qda /mnt
-echo hello > /mnt/test.txt
-sync
-```
-
-- Guest memory lives on the Pi, so the Pi copies a 4 KiB block between the image and a guest page by itself. The driver (sw/qr_disk.c) sends one device request a block: block number at 0xf0001010, guest page at 0xf0001014, and the operation written to 0xf0001018, which is held until the reply.
-- Before a request leaves, the cache walks the page's 32 lines. If the Pi is about to write the page they are forgotten. If the Pi is about to read it the dirty ones are sent home first.
-- On the board a 1 MiB file written in one session was read back with the same SHA-256 in the next, after the FPGA had been restored in between.
-- The disk itself costs about 0.7 s a MiB. Reading a file is limited by Linux moving data through the 64 KiB cache, about 0.25 MB/s, the same as a file held in RAM.
-- Run `sync` before stopping a session. Linux holds file data until then.
-- After boot the Pi also learns which lines follow which and sends them ahead. That cut link round trips by 15 to 33% and time by 4 to 9%.
-
-## Network and SSH
-
-The guest has a network interface, `qr0`, whose other end is a tunnel device
-on the Pi. It needs no FPGA logic of its own. A packet is a page of guest
-memory, and guest memory lives on the Pi, so the Pi copies packets in and out
-by itself using the same two requests as the disk. The guest asks for waiting
-packets on its timer tick.
-
-Set `QUADRF_GUEST` in `site.env` to an unused address on the Pi's network and
-the guest appears there: the Pi answers for that address and forwards. A small
-SSH server (dropbear, key login only) starts at boot:
-
-    ssh root@<address>
-    echo '2 3 + .' | ssh root@<address> forth
-
-Without the setting, only the Pi can reach the guest, at 10.118.0.2. Put the
-public keys that may log in into `keys/guest_authorized_keys` before building
-the root filesystem. Connecting takes about 12 seconds on the 40 MHz CPU, and
-transfers run at about 20 KiB/s.
+On the board, `./run-linux.sh shell-test`, `reload-test` and `freeze-test` run bounded automated sessions.
 
 ## Factory safeguards
 
 The wrapper is specific to this initialized QuadRF 25F and its existing factory installation. Consult the [Rev 3.5 schematic](https://scalerf.com/docs/QuadRF_schematics.pdf) and [QuadRF sources](https://github.com/ScaleRF/QuadRF). The RF standby sequence, cooling guard and inactive pin assignments are adapted from the sibling slot/fpga/quadrf project. The transceiver enable is strapped high. **Never cold-start the test image or send the DSI pattern into stock SDR logic.** Use the wrapper from a trusted directory with the matching, freshly built SRAM SVF. Do not install a custom image at boot.
 
 The wrapper checks the installed factory SVF digest, pauses an active GUI, refuses busy streams, requests and checks TX standby, temporarily boosts cooling, unloads CSI for the GPIO TAP and programs SRAM. The Linux branch loads a temporary copy of the CSI driver from /tmp. The stock loader unloads it when restoring the original image. During cleanup the installed loader restores the original FPGA configuration and the wrapper checks TX standby and the digest before restarting the GUI. The fan guard releases after 120 seconds. The wrapper does not repeat radio calibration or preserve transient radio settings. A normal reboot restores factory startup. If restoration fails, leave the GUI stopped and reboot. No flash, OTP or boot changes are required.
-
-### Earlier bare-metal diagnostics
-
-For the **earlier bare-metal tests only**, stage `board/`, `host/`, `build/smoke.bin` and `build/mipi/top.svf` with their relative paths in a private temporary directory on the Pi. From that directory run the wrapper as a transient systemd unit so its cleanup survives SSH loss.
-
-```sh
-sudo systemd-run --wait --pipe --collect --working-directory="$PWD" /bin/bash board/test-pi.sh mipi
-```
-
-For the diagnostic JTAG version stage build/top.svf and replace mipi with er1. ER1 is independent of both MIPI streams. The stock loader probes a 45F before the 25F. An initial mismatch for 0x41112043 is expected, but the actual TAP must report 0x41111043.
-
-## Original bare-metal test protocol
-
-- The bridge holds a single Wishbone transfer until a validated reply arrives. All records are 16 bytes, little endian. Word 0 contains a 19-bit sequence in bits 31–13, write bit 12, byte enables 11–8 and magic 0xd3 for a request or 0x5a for a response. Words 1–3 are physical address, data and IEEE CRC32 of the first 12 bytes. Sequence starts at 1 per SRAM load. The server only applies a new request once and caches its reply. Start with fresh streams each time. There is no persistent session protection across resets or sequence wrap.
-- CSI sends RAW8 frames of 128 lines × 1024 bytes. Each line repeats the request, a little-endian CSI CRC16 over the request, then zeros. The appended remainder makes the final line CRC zero. The clock starts after a delay to let the Pi receiver initialize. The server ignores invalid records.
-- DSI uses full RGB frames. Each four-line group transmits the four response words with a two-bit index, using a 56-pixel sync pulse and 8/16-pixel white pulses separated by eight black pixels. The FPGA samples one differential lane at 40 MHz. This uses very little of the available bandwidth. The transport relies on the installed 3072-byte by 1080-line geometry.
-
-[Progress and measurements](PROGRESS.md) · [Architecture and future Forth ideas](IDEAS.md)

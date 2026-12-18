@@ -859,3 +859,13 @@ The owner: make it transparent, give the guest an address on the Pi's own subnet
 - **Checked over SSH at the LAN address:** nslookup resolves a public name; wget fetches a page by name; awk and sed run; the others are present, not exercised.
 - **Checked on the Pi after Stop & restore:** no proxy neighbour entry left, forwarding back to 0, tunnel gone.
 - **Not done:** DHCP (the link carries bare IP, no Ethernet, so a DHCP broadcast has nowhere to go); `cut` is missing; suspend/reload on this build. Nothing committed since `0a544c0`.
+
+## 2026-12-18 — README rewritten
+
+The owner: the README read like a lab notebook; lead with the hook, details below, and no mention of a video that is not in the repository.
+
+- New order: one-line claim, screenshot, what a QuadRF is (linked), seven highlights, the freeze transcript with a results table, the memory link and its best optimisations, Linux/SSH/disk, how to run it, then reference sections.
+- Memory path, build and test sections rewritten for the current design (clocked display receiver, three-line request frames, 8-way cache, network). Stale lines removed: "no network, persistent disk, PTYs", round-robin victims, the unrendered video, old resource counts.
+- The claim is stated exactly: the Forth-described CPU is a coprocessor; the RISC-V core is ordinary Verilog, rebuilt and swapped with the rest.
+- Old boot-time tables, the pulse-coded link and the bare-metal protocol moved to HISTORY.md, unchanged.
+- Every linked file checked to exist. Not committed.
