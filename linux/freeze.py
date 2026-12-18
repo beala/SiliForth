@@ -15,6 +15,7 @@ Only numbers from the request reach the Verilog. Nothing in it is passed
 to a shell.
 """
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -720,6 +721,21 @@ def tell(where, text):
     pi('cd %s && echo "%s" > build/freeze.part && mv build/freeze.part build/freeze.status' % (where, text))
 
 
+def timing(report):
+    """Check every routed clock. Return the CSI frequency only on success."""
+    # nextpnr may rename a shared net to any consumer, e.g. dense_rx.fast.
+    # Use constraints, and ignore the preliminary clock estimates in the log.
+    if not report:
+        return None
+    clocks = json.loads(report)['fmax'].values()
+    if any(c['achieved'] < c['constraint'] for c in clocks):
+        return None
+    domains = {round(c['constraint']): c['achieved'] for c in clocks}
+    if not {40, 100, 160} <= domains.keys():
+        return None
+    return domains[160]
+
+
 def build(module, where):
     """Returns (seed, MHz, svf bytes) for the best seed that met timing."""
     builder('mkdir -p %s/build/native && rm -f %s/build/native/*.svf && cat > %s/build/native/native.sv'
@@ -733,18 +749,15 @@ def build(module, where):
           'for s in %s; do (OUT=build/native bash linux/route.sh $s >build/native/route$s.txt 2>&1) & done; wait' % (TREE, TOOLS, seeds))
     best = None
     for seed in SEEDS:
-        # Check both final clock reports. The earlier placement estimates
-        # can differ substantially from the post-route results.
-        report = builder('cd %s/build/native && test -s %d.svf && grep "Max frequency" %d.log | tail -2 || true'
-                       % (TREE, seed, seed)).decode().splitlines()
-        serial = [line for line in report if 'sclk' in line]
-        if len(report) == 2 and len(serial) == 1 and all('PASS' in line for line in report):
-            mhz = float(serial[0].split(':')[-1].split('MHz')[0])
+        report = builder('cd %s/build/native && test -s %d.svf && cat %d.json || true'
+                         % (TREE, seed, seed))
+        mhz = timing(report)
+        if mhz is not None:
             # Take the first seed that passes, not the fastest report. Seed
             # 18 has run on the board every time. A seed 19 image that
             # reported more margin did not bring the link up after reload.
-            if not best:
-                best = (seed, mhz)
+            best = (seed, mhz)
+            break
     if not best:
         return None
     return best + (builder('cat %s/build/native/%d.svf' % (TREE, best[0])),)

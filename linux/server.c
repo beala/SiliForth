@@ -20,11 +20,31 @@
 static unsigned char *disk;
 static unsigned long long disk_size;
 static int disk_dirty;
-enum { PITCH=3072, ROWS=1080, STRIDE=128, FRAME=17*STRIDE, LINE=128, SIZE=128<<20 };
+// A frame from the FPGA is three lines of 128 bytes holding 16-byte records.
+enum { PITCH=3072, ROWS=1080, STRIDE=16, FRAME=3*128, LINE=128, SIZE=128<<20 };
 typedef uint32_t u32;
 typedef uint8_t u8;
 static u8 *ram, frame[FRAME], response[8][4][PITCH], *screen;
 static unsigned lengths[256];
+// One whole line a row (linux/dense.h). build/legacy selects the older
+// format of four rows a line, which the FPGA also understands.
+static int dense, probing, clocked, clocked_probe, wide, pages, page_reply;
+// For each memory reply, in 4 us steps: from the request's arrival to the
+// rows being painted, and from there to the next request's arrival.
+static unsigned serving[64], turning[64];
+static uint64_t painted;
+static int spin;
+// build/sweep: paint the first reply row at a different distance from the
+// estimated scan row each second, and time the next request for each.
+static int sweeping, lead=-5, lead_at;
+static const int leads[8]={-5,-7,-8,-9,-10,-11,-13,-16};
+static unsigned waits[8][64];
+// build/probe paints dense rows the FPGA measures but does not use, and
+// collects the measurements it sends back in row 15 of its frames.
+static u8 probe_row[PITCH];
+static u32 measured[135], measurements;
+static u8 captured[2048];
+#include "dense.h"
 static u8 rgb[256][128];
 static u32 table[256];
 static int drm;
@@ -176,6 +196,28 @@ static void predict(u32 a,unsigned used_lines){
         plan[++depth]=a+LINE;
     offered+=depth;
 }
+// One 4 KiB page per request, in four rows. Every row starts with the
+// critical line, then eight individually CRC-protected records. The spare
+// hint bit distinguishes these records from the ordered prefetch stream.
+static void encode_page(u32 seq,u32 a){
+    u8 raw[DENSE_BYTES];
+    u32 tag=(seq<<8)|0xa8;
+    memcpy(raw,&tag,4);
+    for(unsigned row=0;row<4;row++){
+        u8 *dest=response[row][0];
+        memset(dest,0,PITCH);
+        for(unsigned slot=0;slot<9;slot++){
+            u32 x=slot ? (a&~4095u)+(row*8+slot-1)*LINE : a;
+            if(slot && x==a)continue;
+            u32 hint=slot ? 0xf0000000u|(x/LINE) : 0x10000000u;
+            memcpy(raw+4,&hint,4);
+            memcpy(raw+8,ram+x,LINE);
+            u32 c=crc32(raw,136);
+            memcpy(raw+136,&c,4);
+            clocked_row(raw,dest,slot);
+        }
+    }
+}
 static void encode(u32 seq,const u8 *data,int memory,unsigned stage){
     static const u8 zero[LINE]={0};
     u8 map[32]={0};
@@ -186,6 +228,24 @@ static void encode(u32 seq,const u8 *data,int memory,unsigned stage){
         for(int j=0;j<128;j++)
             if(!memcmp(base+j*LINE,zero,LINE))map[j/8]|=1u<<(j%8);
         compressed++;
+    }
+    if(dense){
+        u8 raw[DENSE_BYTES]={0};
+        u32 tag=(seq<<8)|0xa8|(z?4:0);
+        memcpy(raw,&tag,4);
+        u32 hint=(stage<<29) | (stage<depth ? (1u<<20)|(plan[stage+1]/LINE) : 0);
+        memcpy(raw+4,&hint,4);
+        memcpy(raw+8,z?map:data,z?32:LINE);
+        u32 c=crc32(raw,136);
+        memcpy(raw+136,&c,4);
+        // The rest of the row stays black from the start.
+        // Wide: the lines sent ahead ride in the demand line's own row.
+        if(wide){
+            if(!stage)memset(response[0][0],0,PITCH);
+            if(stage<CLOCKED_SLOTS)clocked_row(raw,response[0][0],stage);
+        }else if(clocked)clocked_row(raw,response[stage][0],0);
+        else dense_row(raw,response[stage][0]);
+        return;
     }
     for(int i=0;i<4;i++){
         if(z && i){memcpy(response[stage][i],response[stage][0],PITCH);continue;}
@@ -254,8 +314,22 @@ static void publish(int all,int initial){
     if(ioctl(drm,0xc018643a,&v))die("vblank");
     uint64_t elapsed=now()-((uint64_t)v.sec*1000000+v.usec);
     unsigned row=(elapsed%19271)*1083/19271;
-    unsigned start=all?0:(row+1080-5)%1080;
+    if(sweeping){lead_at=(now()/1000000)%8;lead=leads[lead_at];}
+    unsigned start=all?0:(row+1080+lead)%1080;
+    if(dense){
+        // The demand line on the rows around the scan position, then each
+        // line sent ahead once.
+        unsigned count=all?1080:page_reply ? 20:wide && initial ? 8:initial && depth ? 8+depth : 36;
+        for(unsigned i=0;i<count;i++){
+            unsigned stage=page_reply ? i%4 : (!wide && initial && depth && i>=8) ? i-7 : 0;
+            memcpy(screen+((start+i)%1080)*PITCH,response[stage][0],PITCH);
+        }
+        __sync_synchronize();
+        return;
+    }
     unsigned limit=all?1080:initial && depth ? 6+4*depth : 36;
+    if(probing && !all)
+        for(unsigned i=0;i<(clocked_probe?64u:8u);i++)memcpy(screen+((start+limit+i)%1080)*PITCH,probe_row,PITCH);
     for(unsigned i=0;i<limit;i++){
         unsigned stage=(initial && depth && i>=6) ? 1+(i-6)/4 : 0;
         memcpy(screen+((start+i)%1080)*PITCH,response[stage][i%4],PITCH);
@@ -341,6 +415,37 @@ int main(int argc,char **argv){
     int booted=0;
     FILE *later=record ? fopen("build/run.trace.new","wb") : 0;
     // build/nolearn switches the learned predictor off, for comparisons.
+    dense=access("build/legacy",F_OK)!=0;
+    // The default is the clocked receiver with up to nine records a row.
+    // build/dense falls back to dense rows on the sampled receiver,
+    // build/legacy to the old pulses, build/narrow to one record a row.
+    clocked=dense && access("build/dense",F_OK)!=0;
+    wide=clocked && access("build/narrow",F_OK)!=0;
+    spin=!access("build/spin",F_OK);
+    sweeping=!access("build/sweep",F_OK);
+    pages=wide && !access("build/pages",F_OK);
+    unsigned page_count=0;
+    tables();
+    probing=!access("build/probe",F_OK);
+    {
+        u8 raw[DENSE_BYTES]={0};
+        u32 x=1;
+        for(int i=8;i<136;i++){x=x*1103515245+12345;raw[i]=x>>16;}
+        u32 c=crc32(raw,136);
+        memcpy(raw+136,&c,4);
+        // Probe rows exercise the receiver that is not carrying the traffic.
+        // For the clocked one: the dense sync pulse on the even bytes, which
+        // starts the FPGA's capture, and from the 40th byte of the odd bytes
+        // the sync word and the same 140 bytes.
+        if(clocked || !access("build/clocked",F_OK)){
+            clocked_probe=1;
+            u8 wire[PITCH]={0};
+            for(int i=DENSE_LEAD;i<DENSE_LEAD+DENSE_SYNC;i++)wire[2*i]=255;
+            wire[2*40+1]=0xa5; wire[2*41+1]=0x3c;
+            for(int i=0;i<DENSE_BYTES;i++)wire[2*(42+i)+1]=raw[i];
+            for(int i=0;i<PITCH;i++)probe_row[i-i%3+2-i%3]=wire[i];
+        }else dense_row(raw,probe_row);
+    }
     if(access("build/nolearn",F_OK))follow=calloc(SIZE/LINE,sizeof *follow);
     // Guest RAM is private. The first MiB of the Forth coprocessor's region
     // is backed by a file instead, so the dashboard can draw what a frozen
@@ -371,7 +476,6 @@ int main(int argc,char **argv){
        mmap(ram+0x5000000,1<<20,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_FIXED,shared,0)==MAP_FAILED)
         die("coprocessor memory");
     close(shared);
-    tables();
     train();
     load("build/Image",0,0xef0000);
     load("build/quad.dtb",0xef0000,65536);
@@ -474,6 +578,9 @@ int main(int argc,char **argv){
         ssize_t len=read(fd,frame+have,sizeof frame-have);
         if(len<=0){
             if(len<0 && errno!=EAGAIN && errno!=EINTR)die("CSI");
+            // build/spin: ask again at once and never sleep, which costs a
+            // core and saves the wake-up after each frame.
+            if(spin)continue;
             struct pollfd p={fd,POLLIN,0};
             poll(&p,1,5);
             continue;
@@ -481,8 +588,18 @@ int main(int argc,char **argv){
         have+=len;
         if(have!=FRAME)continue;
         have=0;
+        uint64_t arrived=now();
         u8 *h=frame+16*STRIDE;
         u32 next=(seq+1)&0xffffff;
+        {
+            const u8 *m=frame+15*STRIDE;
+            if(m[0]==0xcf && word(m+12)==crc32(m,12)){
+                u32 index=word(m+8)&0xffff, value=word(m+4);
+                if(index<135)measured[index]=value;
+                else if(index>=256 && index<2304)captured[index-256]=value;
+                measurements++;
+            }
+        }
         if(!valid(h,(next<<8)|0xb0)){
             if(word(h)!=((seq<<8)|0xb0))bad++;
             if(commands && now()-send>(now()-last>5000 ? 20000 : 350)){
@@ -646,7 +763,13 @@ int main(int argc,char **argv){
                 fwrite(&v,4,1,record);
             }
             if(web)observe(cmd,evict);
+            // Limit the experiment to the coprocessor window. Other Linux
+            // traffic has little page locality after the learned predictor.
             predict(a,cmd&7);
+            if(pages && a>=0x5000000 && a<0x6000000){
+                offered-=depth;
+                depth=0;
+            }
             if(web){
                 origin=a;
                 for(unsigned i=1;i<=depth;i++)mark(plan[i],2);
@@ -661,9 +784,16 @@ int main(int argc,char **argv){
         commands++;
         seq=next;
         if(data==empty)depth=0;
-        encode(seq,data,data!=empty,0);
+        page_reply=pages && data!=empty && data>=ram+0x5000000 && data<ram+0x6000000;
+        if(page_reply){
+            encode_page(seq,data-ram);
+            page_count++;
+        }else encode(seq,data,data!=empty,0);
         for(unsigned i=1;i<=depth;i++)encode(seq,ram+plan[i],1,i);
         publish(0,1);
+        if(painted){unsigned d=(arrived-painted)/4;turning[d<63?d:63]++;waits[lead_at][d<63?d:63]++;}
+        painted=now();
+        {unsigned d=(painted-arrived)/4;serving[d<63?d:63]++;}
         last=send=now();
 #ifdef RECORD
         if(last>=report){
@@ -682,8 +812,39 @@ int main(int argc,char **argv){
     fprintf(stderr,"\n%.3fs seq=%u fills=%u dirty=%u bad=%u retry=%u full=%u uart=%u\n",
             (now()-t0)/1e6,seq,reads,dirty,bad,retry,full,chars);
     fprintf(stderr,"compressed=%u\n",compressed);
+    if(measurements){
+        fprintf(stderr,"dense rows: sync pulses=%u complete=%u good=%u timing slips=%u\n",measured[128],measured[130],measured[131],measured[129]);
+        fprintf(stderr,"clocked rows: sync words=%u good=%u, display clock %.2f MHz at the divider, input delay %u00 ps %s\n",measured[133],measured[134],
+            (measured[132]&0xffffff)*512*40.0/1048576,measured[132]>>24&31,measured[132]>>31?"settled":"sweeping");
+        // The capture is read at its address modulo 2,048: the sweep's
+        // scores from 1024, and the 1,024 raw words below that.
+        fprintf(stderr,"good rows by input delay:");
+        for(int i=0;i<32;i++)fprintf(stderr," %u",captured[768+i]);
+        fprintf(stderr,"\n");
+        int any=0;
+        for(int i=0;i<1024;i++)any|=captured[i<256?i+1792:i-256];
+        for(int i=0;i<1024 && any;i++)fprintf(stderr,"%s%02x%s",i%128?"":"samples ",captured[i<256?i+1792:i-256],i%128==127?"\n":"");
+        int scope=0;
+        for(int i=0;i<128;i++)scope|=measured[i]!=0;
+        for(int level=0;level<2 && scope;level++){
+            fprintf(stderr,"%s runs by samples:",level?"white":"black");
+            for(int i=0;i<64;i++)if(measured[level*64+i])fprintf(stderr," %d:%u",i,measured[level*64+i]);
+            fprintf(stderr,"\n");
+        }
+    }
     fprintf(stderr,"device requests=%u\n",requests);
+    for(int k=0;k<8 && sweeping;k++){
+        fprintf(stderr,"first row %d from the scan, next request in 4 us steps:",leads[k]);
+        for(int i=0;i<64;i++)fprintf(stderr," %u",waits[k][i]);
+        fprintf(stderr,"\n");
+    }
+    fprintf(stderr,"request to painted, 4 us steps:");
+    for(int i=0;i<64;i++)fprintf(stderr," %u",serving[i]);
+    fprintf(stderr,"\npainted to next request, 4 us steps:");
+    for(int i=0;i<64;i++)fprintf(stderr," %u",turning[i]);
+    fprintf(stderr,"\n");
     fprintf(stderr,"learned lines offered=%u\n",learned);
+    if(pages)fprintf(stderr,"page replies=%u\n",page_count);
     fprintf(stderr,"prefetch=%u offered=%u\n",hits,offered);
     fprintf(stderr,"checks=%d steps=%d\n",ok,scripted);
     if(again)fprintf(stderr,"reloads=%d resumed=%d\n",reloads,awake);

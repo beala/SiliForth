@@ -21,7 +21,7 @@ remote=$(ssh "${ssh_opts[@]}" "$target" 'mktemp -d /tmp/quad-linux.XXXXXXXX')
 [[ $remote =~ ^/tmp/quad-linux\.[[:alnum:]]{8}$ ]]
 profile=(linux/boot.trace)
 if [[ ${QUADRF_PREFETCH:-1} == 0 || ${QUADRF_RECORD:-0} == 1 ]]; then profile=(); fi
-tar cf - board/test-pi.sh "${profile[@]}" linux/{server.c,guard.py,prepare-pi.sh,load.tcl,load-next.tcl,console.sh} \
+tar cf - board/test-pi.sh "${profile[@]}" linux/{server.c,dense.h,guard.py,prepare-pi.sh,load.tcl,load-next.tcl,console.sh} \
     build/{Image,fw_jump.bin,quad.dtb,root.cpio,linux/top.svf,linux/SHA256SUMS} |
     ssh "${ssh_opts[@]}" "$target" "tar xf - -C $remote"
 ssh "${ssh_opts[@]}" "$target" "cd $remote && bash linux/prepare-pi.sh"

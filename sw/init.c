@@ -82,7 +82,14 @@ static void suspend(void) {
     thaw();
 }
 #endif
-void _start(void) {
+// This freestanding PID 1 takes no arguments and never returns. Keep its
+// stack frames at a fixed offset within a page, leaving the page address
+// randomized. The interpreter is sensitive to stack placement on this CPU.
+asm(".text\n.global _start\n_start:\n"
+    "srli sp,sp,12\n"
+    "slli sp,sp,12\n"
+    "j init_main\n");
+void init_main(void) {
 #ifdef BUSYBOX
     call5(40,(long)"proc",(long)"/proc",(long)"proc",0,0);
 #endif

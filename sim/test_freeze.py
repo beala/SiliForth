@@ -60,3 +60,17 @@ for bad in [
         continue
     raise SystemExit('accepted malformed circuit ' + repr(bad))
 print('PASS legacy requests and circuit validation')
+
+# Names vary across placements. The third clock can fail independently.
+import json
+clocks = {name: dict(achieved=mhz, constraint=target) for name, mhz, target in
+          [('core', 65, 40), ('lane1.sclk', 102, 100.01), ('dense_rx.fast', 179, 160)]}
+assert freeze.timing(json.dumps(dict(fmax=clocks))) == 179
+for name in clocks:
+    partial = clocks.copy()
+    del partial[name]
+    assert freeze.timing(json.dumps(dict(fmax=partial))) is None
+    partial[name] = dict(clocks[name], achieved=1)
+    assert freeze.timing(json.dumps(dict(fmax=partial))) is None
+assert freeze.timing(b'') is None
+print('PASS freeze checks all three routed clocks')

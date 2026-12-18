@@ -50,7 +50,7 @@
 ## 2026-12-17 — DSI and hardware recording
 
 - Profiled the short CSI baseline on hardware. Found 16,359 all-zero fills and 39,590 sequential misses. Changed DSI to encode both gaps and pulses, with optional inversion and four 32-byte fragments per line. A single compressed zero reply also prefetches a bitmap for the current 16 KiB region. Nonzero lines remain demand fetched.
-- Final timing passed for seeds 17 and 20. Selected 17 at 184.84 and 67.09 MHz. Seeds 18 and 19 missed 160 MHz. The cache test in CT 129 passed both polarities, damaged packet rejection, out-of-order delivery, zero prefetch, dirty eviction of a modified predicted line, invalidation and reload, and UART.
+- Final timing passed for seeds 17 and 20. Selected 17 at 184.84 and 67.09 MHz. Seeds 18 and 19 missed 160 MHz. The cache test on the build host passed both polarities, damaged packet rejection, out-of-order delivery, zero prefetch, dirty eviction of a modified predicted line, invalidation and reload, and UART.
 - Unpaced hardware shell-test exited zero with all five check bits set, reaching qr> at 23.533 s versus 30.922 s and finishing nine commands at 32.465 s versus 42.328 s. See results/linux-dual.txt. The result combines encoding, compression and zero prefetch. No isolated speedup or hit count is attributed to any one technique.
 - Captured a separate guarded session using demo/stage.sh and timed PTY output after authentication. The demo build adds counter reports and 1.8 s between commands. It completed all checks, restored the original factory image and reported TX and tone off and no enabled antennas. No flash, boot or OTP changes. Rendered a captioned telemetry replay in build/QuadRF-Linux.mp4 with demo/render.py. Verified all 760 frames decode, H.264 1920x1080 at 10 fps, 76 seconds.
 
@@ -58,7 +58,7 @@
 
 - Captured 87,584 pre-prompt RAM requests on the previous design. Only 13,969 clean nonzero requests followed the preceding address by 128 bytes. Saved offsets with dirty and nonzero flags in linux/boot.trace. The profile contains no guest RAM contents.
 - Probed DSI placement. Starting a four-row reply three rows before the vblank estimate produced 13 slow transactions out of 500, versus 473 at five rows early. Publish six demand rows beginning five rows early so the last four start three rows early. Follow with up to seven predicted lines. Changed the CSI writeback CRC to four bits per clock.
-- Added Pi history matching, a 44-byte DSI packet, chained next-line addresses and an FPGA buffer protected by sequence, stream position, CRC, clean-victim and address checks. A 160 microsecond timeout falls back to demand. The build host CT 129 passed sim/cache.sh including damaged fragments, out-of-order nonzero prefetch and missing continuation. Seeds 17, 18 and 20 passed routing. Seed 19 missed timing. Seed 17 reached 175.47 MHz and 72.74 MHz, with 8,934 combinational cells, 5,947 FF, 52 EBR and 4 DSP.
+- Added Pi history matching, a 44-byte DSI packet, chained next-line addresses and an FPGA buffer protected by sequence, stream position, CRC, clean-victim and address checks. A 160 microsecond timeout falls back to demand. The build host passed sim/cache.sh including damaged fragments, out-of-order nonzero prefetch and missing continuation. Seeds 17, 18 and 20 passed routing. Seed 19 missed timing. Seed 17 reached 175.47 MHz and 72.74 MHz, with 8,934 combinational cells, 5,947 FF, 52 EBR and 4 DSP.
 - Same guest images, real board, time since server readiness. First prefetch run reached qr> at 16.618 s. QUADRF_PREFETCH=0 reached it at 19.630 s. Reenabling the profile gave 16.680 s with 38,140 reported speculative hits and 48,998 demanded fills by the first prompt. BusyBox appeared at 19.262 s after help, echo and mem. All three runs passed all nine commands. The full repeat took 23.627 s and recorded 8,262 retries, versus 1,608 without prefetch. See results/linux-stream*.txt.
 - The speedup from 23.533 s includes CRC and scheduling changes. The on/off comparison isolates about three seconds from the profile. The earlier video remains labeled as the previous design. The wrapper restored the original factory SVF digest, TX off, no antennas and tone off after each run. No factory firmware, boot or OTP changes.
 
@@ -700,3 +700,123 @@ Proposed: one bit per lane byte (both lanes painted alike), sampled at 320 MS/s 
 - Not pushed: there is no remote yet.
 - Before publishing: this log now says "the owner", and no longer gives the build container's number or a private artifact link. History squashed to one commit again so the old text is in no commit.
 - The project is named SiliForth: README title and tagline, dashboard title and header, web/README and FORTH.md headings. Guest banners and service names are unchanged, since the board tests match on them.
+
+## 2026-12-18 — Dense rows work on the board; the board has a real DSI clock
+
+Dense rows (linux/dense.sv, linux/dense.h): one cache line a row in place of four rows.
+
+- Receiver: both clock edges at 160 MHz (320 MS/s, 3.66 samples a cell), run lengths to bits, an inverted timing bit after every seven, CRC32. About 470 LUTs and 510 flip-flops. Both the old and the new decoder are in the FPGA. The Pi chooses the format.
+- sim/dense.sh passes with edge jitter of 0.7 ns and unequal edges, for cell rates from -1% to +2%. It fails at -2% and +3%.
+- First board try: no dense row decoded. Added a run-length histogram and a one-shot raw capture, sent to the Pi in a spare row of the outgoing frame.
+- What the capture found:
+  - The display sends the three bytes of each pixel last first. Two-byte cells were scrambled. The old format never noticed because its pixels are all white or all black. The encoder now stores each pixel reversed.
+  - The screen holds foreign rows before the server starts: a repeating white, white, black pattern with occasional longer white runs. Measurements now wait for the first answered request, and the sync pulse is 16 cells, a width neither those rows nor the old format produce.
+- With the byte order fixed the signal is clean: every run on a sharp peak (3-4, 7-8, 11, 14-15, 18-19, 22, 25-26, 29-30 samples), nothing between, 0 timing slips in 285 rows sampled.
+- A slow first encoder on the Pi (a byte at a time) made dense slower than the old format, 10.6 s. Table-driven encoder fixed that.
+- Board, same image and kernel, BUSY test with fill logging on (exit 0 in each, including suspend and reload):
+
+| | Old format | Dense |
+|---|---:|---:|
+| Fastest back-to-back fill | 183 µs | 137 µs |
+| Median gap between fills | 229 µs | 183 µs |
+| Mean gap under 1 ms | 289 µs | 228 µs |
+| Interpreted Mandelbrot | 9.63-9.65 s | 8.90 s |
+
+- Gaps come in steps of 45.6 µs, the FPGA's outgoing frame period. That frame is now the larger part of a round trip.
+- Timing at 160 MHz is tight: with the measurement circuits in, 2 to 4 of 4 seeds pass.
+- State: the board runs the base image with both decoders and the measurement circuits (seed 20). The deployed server paints dense rows only when build/dense exists. In the working tree, not built or deployed: the capture behind `LINK_SCOPE`, free-running row counters, and dense as the default with build/legacy for the old format.
+- Not done: error correction, compression, the CPU and LIFE32 board tests on this image.
+
+The DSI clock, checked in the public Rev 3.5 schematic (page 6) and the FPGA pin database:
+
+- DSI_HSCLK_P/N are on J1/J2, which are PCLKT7_1/PCLKC7_1, a dedicated clock input pair.
+- All four data lanes reach the FPGA in the same bank: HS0 F5/F4, HS1 D3/C3, HS2 E3/F3, HS3 F2/E1 (P/N). The Pi drives two today.
+- The factory image calibrates "DSI link timing" over nine delay taps with no errors at restore, so a clocked receiver at 700 Mbit/s a lane works on this board.
+- A clocked receiver would take every byte of a row: 1,536 bytes a lane a row against 140 for dense rows.
+- This check took minutes and should have come before the dense receiver. The owner pointed that out.
+
+## 2026-12-18 — Clocked display-link receiver carries Linux
+
+The owner: go straight to the clocked receiver. Built on lane 1 (pin C3) with the display's own clock (J1/J2); the dense and old receivers stay as fallbacks. Nothing committed.
+
+- **Receiver** (`linux/clocked.sv`): ECLKSYNCB, CLKDIVF ÷3.5, IDDR71B (7 bits per 100 MHz cycle), bit reorder, sync on 8 zero bits + `a5 3c`, bytes to words, CRC32, hand-over to the 40 MHz side as the same four 32-byte parts. Row = 12 zero bytes, `a5 3c`, the 140 bytes of a dense row as real bytes (`clocked_row` in `linux/dense.h`), on both lanes. Server flag `build/clocked`.
+- **nextpnr clock dividers:** two CLKDIVFs clashed on CLKDIV0 ("failed to route bank 6 ECLK0"). A divider must share its edge clock's index and each bank's first edge clock gets index 0. Fix: a dummy IDDRX2F on unconnected pin C1 clocked by the CSI side's 320 MHz edge clock, so the display clock gets bank 7 ECLK1 and CLKDIV1.
+- **Measured on the board:**
+  - display clock 100.00 MHz at the divider, so 350 MHz and running continuously;
+  - bit order within a word is Q4 Q5 Q6 Q0 Q1 Q2 Q3, the same on every start seen; the pad is inverted;
+  - raw captures after a sync word at input delays 0/800/1600/2400 ps: 0, 1, 0, 0 bit errors in about 1,060 bits each.
+- **Input delay:** DELAYF swept over 32 settings 100 ps apart, 26 ms each, counting good rows; the middle of the longest passing run is kept. With real traffic the sweep found failing settings only at 0, 900 and 2100–2200 ps and settled on 1500 ps.
+- **Two false starts:**
+  - a first capture showed 13% bit errors; that capture was triggered late and by another row, and I chased an alignment search that was not needed;
+  - then no row passed its CRC although the bits were clean: the server built its probe row before its CRC table existed. Server fix only.
+- **Board, BUSY test on clocked rows, exit 0 with suspend/reload:** interpreted Mandelbrot 8.65/8.65/8.65 s, loop 3.21 s; 974,953 of 981,532 rows good (99.33%). Same test: dense 8.90 s, old format 9.63 s.
+- **Fill gaps** (logged run): p5 91 µs, median 182, mean under 1 ms 208; dense was 136/183/228. Gaps are still steps of the FPGA's 45.6 µs outgoing frame.
+- **Timing:** the 100 MHz domain is tight, 2 of 4 placements pass (seeds 18 and 20; 20 is deployed).
+- **Not done:** more than one line per row; second lane; error correction. CPU, Life 32 and disk tests not run on this image.
+
+## 2026-12-18 — Wide clocked rows, and a start-up fault in the outgoing link
+
+- **Wide rows (server only, flag `build/wide` on top of `build/clocked`):** the demand line and the lines sent ahead go in one row as up to nine records 168 byte times apart (`clocked_row(bytes,dest,slot)`). The receiver needed no change: it re-syncs on each record. 168 is the fastest the 40 MHz hand-over can take them.
+- **Board, BUSY test, wide:** interpreted Mandelbrot 8.15 s, loop 2.96 s on the fast runs (clocked single-record 8.65/3.21, dense 8.90, old 9.63). Fill gaps p5 91 µs, median 137, mean under 1 ms 170 (single-record 91/182/208). About 99.2% of records pass their CRC.
+- **Loads that came up dead:** 3 of 7 loads in the first wide runs left the Pi with no frames from the FPGA (once at start, twice after suspend), 0 of 14 before. Not caused by wide rows: the Pi saw nothing at all. Cause, by reasoning and not proven: `board/csi.sv` released its CLKDIVF and ODDRX2Fs from reset on PLL lock with the edge clock running, so a serializer could start out of step; the extra edge-clock routing added today made it likely. Fix (LINUX_BOARD only): ECLKSYNCB on the 320 MHz clock, stop, release reset, restart. 10 of 10 loads good since. All four seeds meet timing.
+- **Delay picker:** a setting now passes only with more than half the best setting's count. Before, a marginal setting at 900 ps could pull the choice to 1000 ps. Now 1400–1500 ps every time.
+- **Open, not understood:** 2 of the 5 runs since the start-up fix were slow on the same image and settings: Mandelbrot 9.38–9.63 s, loop 4.20–4.45 s, with about 14% more fills. The two recorded runs were both fast, so no trace of a slow one yet.
+- **Server defaults unchanged:** dense rows unless `build/clocked` (and `build/wide`) exist. Deployed image: seed 20 with all three receivers.
+- **Not done:** second lane; a whole page per round trip (needs the cache to take lines it did not ask for in this order); error correction. CPU, Life 32 and disk tests not run on this image.
+
+## 2026-12-18 — Slow runs explained; regression on the clocked wide-row link
+
+- **Other agents' unlogged work, found in the tree** (they ran out of budget; the owner said to carry on):
+  - `sw/init.c`: `_start` now rounds the stack pointer down to a page boundary, so the Forth's stack frames sit at a fixed offset in their page. Their finding: the interpreter's loop time depends on stack placement (about 52 vs 75 ms in simulation), which is what made some boots slow.
+  - `linux/page_buffer.sv` and `PAGE_ROWS` code in `linux/cache.sv`, with `sim/page.sh`: a page buffer, started. Compiled out unless `PAGE_ROWS` is defined; not wired into the board build. Not reviewed.
+  - Also touched: `linux/freeze.py`, `sim/test_freeze.py`, `linux/server.c`, `sim/fill_stats.py`, `sim/stack.sh`. Not reviewed. `sim/cache.sh` passes and the server compiles.
+- **Stack fix on the board:** three BUSY runs on clocked wide rows, all fast: loop 2.96 s every time, Mandelbrot 7.90–8.15 s, suspend/reload passes. Before: 2 of 7 runs at 4.20–4.45 s.
+- **Regression on the deployed image (seed 20), clocked wide rows, all exit 0:**
+  - Forth CPU: 7 programs agree interpreted and frozen; loop 3.20 s interpreter vs 0.73 s CPU; Mandelbrot 8.13 s vs 1.23 s.
+  - Life 32: about 27,523 generations per second free-running.
+  - Disk: write session then read session, word and 1 MiB file SHA-256 match; 1 MiB written and synced in 9.37 s.
+  - A first disk run failed because I started it without a write/read mode; not a disk fault.
+- **Loads:** 26 more FPGA loads since the start-up fix, none dead.
+- Nothing committed.
+
+## 2026-12-18 — Outgoing frame cut from 45.6 µs to 12 µs
+
+- **Why:** fills were steps of the FPGA's outgoing frame: 17 lines of 2.4 µs plus frame start and end, each line carrying one 16-byte record in a 128-byte packet padded with zeros.
+- **Change (LINUX_BOARD only):** each 128-byte line now carries eight records and a true CRC16, so the 17 records fit in three lines; frame = start + 3 lines + end = 12.0 µs. LP and trail timing per line unchanged.
+  - `board/csi.sv`: CRC16 a byte a clock during the LP period, records fetched by number for the CRC pass and again for sending.
+  - `linux/pack.sv`: the frame memory is read on the CSI clock (it is a block RAM, so one more register after it).
+  - `linux/server.c`: records are 16 bytes apart, frame 384 bytes. `linux/prepare-pi.sh`: driver geometry 128 x 3.
+  - `sim/csi.sh` (new): decodes the lanes as CSI packets; checks headers, line CRC16, every record's CRC32 and position.
+- **Timing:** the first two versions failed 160 MHz on every seed (144, then 149 MHz): subtract-and-compare control, then the block RAM's output feeding logic. Now seeds 18 and 19 pass (161.6 MHz), 20 and 21 fail. Deployed: seed 19.
+- **Board, BUSY test, clocked wide rows, exit 0 with suspend/reload:** interpreted Mandelbrot 7.66/7.91/7.66 s (was 8.15), loop 2.96 s. Fill gaps p5 95 µs, median 120, mean under 1 ms 141 (were 91/137/170). Gaps now step by 12 µs with a floor near 95 µs.
+- **Not rerun on this image:** Forth CPU, Life 32, disk.
+
+## 2026-12-18 — Where the rest of a fill goes
+
+Server instruments (kept): histograms of request arrival → rows painted, and rows painted → next request arrival, printed at exit. Flags: `build/spin` (never sleep in the read loop), `build/sweep` (paint the first reply row at a different distance from the estimated scan row each second).
+
+- **Pi's own handling** (arrival → painted): median 12 µs, p90 24; with `build/spin` median 8, p90 8.
+- **Painted → next request:** p10 76–80 µs, median 96–100. This is most of every fill.
+- **`build/spin`:** interpreted Mandelbrot 7.40–7.66 s against 7.66–7.92 s. Small; costs one Pi core.
+- **Paint position sweep** (first row relative to the estimate, p10 of painted → next request):
+  - later than now: −5: 76 µs, −2: 108, 0: 144, +2: 180, +4: 216, so one row time per row;
+  - earlier than now: −7 to −11: 76 µs, no better; −13 and beyond: replies missed.
+  - So the present −5 is right, and the 76 µs floor is not waiting for the scan.
+- **What the floor is, by estimate only:** FPGA side about 15–20 µs (record in, CPU, frame out), Pi capture driver perhaps 10–20 µs (its interrupt queues the copy to a high-priority workqueue, which then wakes the reader), leaving roughly 30–50 µs that would be the display hardware holding rows before they go out. The two one-way delays cannot be told apart from round-trip timing alone.
+- **Not tried:** a display mode with shorter rows; copying in the capture driver's interrupt; shorter LP time per outgoing line; one-line frames when no line is sent home.
+
+## 2026-12-18 — Short-frame image: freeze timing fixed, regression
+
+- **Fault found by the Forth CPU test:** with the short frame the freeze agent reported "No seed met timing. Nothing delivered." The frame memory in `linux/pack.sv` was a block RAM read at 160 MHz: 5.05 ns clock-to-out left about 1.2 ns for routing, so base builds passed at only 161.6 MHz on 2 of 4 seeds and a frozen circuit tipped every seed over.
+- **Fix:** `(* ram_style = "distributed" *)` on the frame memory. 160 MHz domain now 173–182 MHz on all four seeds; block RAMs 49 → 45 of 56. Deployed: seed 20.
+- **Forth CPU test, clocked wide rows, exit 0:** 7 programs agree interpreted and frozen; loop 2.97 s interpreter vs 0.48 s CPU; Mandelbrot 7.67 s vs 1.25 s. Freeze delivered seed 18 at 182.78 MHz, 181 s after the request.
+- **Disk read-back, same image:** word and 1 MiB file SHA-256 match what an earlier session wrote. **Life 32:** about 27,542 generations per second. Both exit 0.
+- **Not tested on this image:** the dense and old row formats (the outgoing frame changed for them too), disk write.
+- Nothing committed since `36ceb6d`.
+
+## 2026-12-18 — Clocked wide rows are the default; committed
+
+- Server default is now the clocked receiver with up to nine records a row. Fallback flags: `build/dense`, `build/legacy`, `build/narrow`.
+- BUSY test, no flags, exit 0: interpreted Mandelbrot 7.90 s, loop 2.96 s, suspend/reload passes.
+- BUSY test on the dense fallback with the new outgoing frame, exit 0: Mandelbrot 8.63 s, loop 3.21 s. The old pulse format is not retested.
+- The owner: memory link is far enough; next is SSH. Plan: an interrupt from the Pi, a guest network driver over device requests, a network endpoint in the memory server, then dropbear with entropy and a clock from the Pi.

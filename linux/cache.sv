@@ -74,11 +74,31 @@ module cache(
     reg [4:0] cursor;
     reg [31:0] ram[0:16383];
     reg [31:0] q;
-    wire [4:0] offset=state==INSTALL ? cursor :
+`ifdef PAGE_ROWS
+    // A page record has hint[31:28]=15 and its own 20-bit line address.
+    // Stage zero carries the normal critical line, with bit 28 set.
+    localparam PAGE_WAIT=18, PAGE_COPY=19;
+    wire page_valid;
+    wire [31:0] page_data;
+    reg page_active;
+    // Synchronous RAM read looks ahead by one word while installing.
+    wire [4:0] page_offset=state==PAGE_COPY ? cursor+1'b1 : 5'b0;
+    wire page_clear=reset || start || (state==IDLE && dev);
+    page_buffer pages(.clk(clk),.clear(page_clear),
+        .take(incoming && number==serial && hint[31:28]==15 &&
+              !part[2] && hint[19:5]==command[26:12]),
+        .line(hint[4:0]),.part(part[1:0]),.chunk(chunk),
+        .wanted(a[11:7]),.offset(page_offset),.valid(page_valid),.data(page_data));
+    wire page_copy=state==PAGE_COPY;
+`else
+    wire page_copy=0;
+    wire [31:0] page_data=0;
+`endif
+    wire [4:0] offset=state==INSTALL || page_copy ? cursor :
         state==WAITING ? victim_index : addr[6:2];
     wire [13:0] location={way,index,offset};
-    wire [3:0] enables=state==INSTALL ? 4'hf : state==ACCESS && we ? mask : 0;
-    wire [31:0] wd=state==INSTALL ? block[31:0] : wdata;
+    wire [3:0] enables=state==INSTALL || page_copy ? 4'hf : state==ACCESS && we ? mask : 0;
+    wire [31:0] wd=page_copy ? page_data : state==INSTALL ? block[31:0] : wdata;
     always @(posedge clk) begin
         q<=ram[location];
         for(integer b=0;b<4;b=b+1)
@@ -111,9 +131,18 @@ module cache(
     wire [2:0] stage=hint[31:29];
     wire demand=accept && stage==0;
     wire eligible=next_line=={1'b1,a[26:7]} && depth!=7;
+`ifdef PAGE_ROWS
+    // A dirty eviction, UART exchange or device transfer changes sequence.
+    // Drop the page before a new sequence could make its snapshot stale.
+    always @(posedge clk) begin
+        if(page_clear || (state==PAGE_WAIT && !page_valid && timeout_pf==4095))
+            page_active<=0;
+        else if(state==WAITING && demand && hint[28]) page_active<=1;
+    end
+`endif
     always @(posedge clk) begin
         start<=0;
-        if(accept && stage!=0 && stage==depth+1'b1 && !part[2]) begin
+        if(accept && !hint[28] && stage!=0 && stage==depth+1'b1 && !part[2]) begin
             ahead[part[1:0]]<=chunk;
             received[part[1:0]]<=1;
             following<=hint[20:0];
@@ -182,6 +211,11 @@ module cache(
                         cursor<=0;
                         clearing<=1;
                         state<=INSTALL;
+`ifdef PAGE_ROWS
+                    end else if(page_active && a[26:12]==command[26:12] && !entry[repl][14]) begin
+                        timeout_pf<=0;
+                        state<=PAGE_WAIT;
+`endif
                     end else if(eligible && !entry[repl][14]) begin
                         timeout_pf<=0;
                         state<=PREFETCH;
@@ -198,6 +232,19 @@ module cache(
                         state<=WAITING;
                     end
                 end
+`ifdef PAGE_ROWS
+                PAGE_WAIT: begin
+                    timeout_pf<=timeout_pf+1;
+                    if(page_valid) begin
+                        cursor<=0;
+                        state<=PAGE_COPY;
+                    end else if(timeout_pf==4095) state<=LOOK;
+                end
+                PAGE_COPY: begin
+                    cursor<=cursor+1'b1;
+                    if(cursor==31) state<=RETRY;
+                end
+`endif
                 PREFETCH: begin
                     timeout_pf<=timeout_pf+1;
                     if(&received) begin

@@ -28,6 +28,7 @@ module cache_tb;
     always #12.5 clk=~clk;
     always #3.125 fast=~fast;
     cache dut(.*);
+    wire [47:0] diag=48'h12345; wire took;
     pack sender(.*, .sclk(fast));
     unpack receiver(.*);
     function automatic [31:0] crc(input [319:0] v,input integer n);
