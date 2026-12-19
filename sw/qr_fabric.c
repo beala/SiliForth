@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
 // Guest only. Expose exactly one private register page to PID 1, and let
 // PID 1 suspend the machine by writing to the same device.
 #include <linux/fs.h>

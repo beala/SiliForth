@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
 // Guest only. A disk that is a file on the Pi.
 //
 // Guest memory lives on the Pi too, so the Pi copies a block between its

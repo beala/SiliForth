@@ -938,3 +938,18 @@ The owner saw stray pixels on the display console (an underline left under a `+`
 - Board, frozen: 168 s, "Frozen bell: 64/64 passes match software". `32000 ring` reached the Pi in about 0.4 s (about 80,000 samples a second); 0 of 32,000 samples differ from the model. Saved as `results/bell.wav`.
 - Browser (headless Chromium): Listen then Ring twice handed 64,000 samples to Web Audio, 0 different. First version left a 0.11 s gap after the first 46 ms piece; after the 0.4 s start delay the pieces are contiguous.
 - Not done: nobody has listened with ears yet (the browser test counts samples, it has no speakers). No pacing, so only strikes of up to two seconds, no continuous sound. Cost of the listening sweep on guest speed not measured. Suspend/reload with the bell not tested. Not committed.
+
+## 2026-12-18 — Retuning the frozen bell without a freeze
+
+- The bell's pitches and decays are code memory and its loudnesses are the local cells a strike sets, so pasted Forth changes the sound with no rebuild.
+- Found: `c!` at the prompt halts a running machine and does not restart it, so a retune must end by starting `bell` again. Without that the count did not move.
+- Made a small private web page for the owner (not in this repo): sliders for the eleven modes, the circuit's integer arithmetic in JavaScript for a preview, and three Forth lines to paste.
+- Checked: the page's arithmetic reproduces the board recording of the default bell, 0 of 32,000 samples different. Its Forth for a different sound, pasted in one go into the running frozen bell twice, gave 20,000 samples each time with 0 different from the page's prediction.
+- Not checked by ear, and not pasted by hand into the dashboard's terminal (the test sent the same text through the dashboard's input API).
+
+## 2026-12-18 — Licence check
+
+- The owner asked whether the MIT licence is in compliance, after reading that ScaleRF keeps its FPGA designs and bitstreams proprietary.
+- Audit of the 171 tracked files: no third-party source and no built image is tracked. Linux, OpenSBI, BusyBox, musl, Dropbear, the VexRiscv netlist and xterm.js are fetched by the build scripts. ScaleRF's GPL CSI driver is copied from the Pi's installed sources and patched by `linux/prepare-pi.sh` at run time; only the sed commands are in the repo. No ScaleRF bitstream is tracked, only a digest check of the installed one.
+- Changes: README gained a Licences section listing each fetched piece and its licence; the three guest kernel drivers gained `SPDX-License-Identifier: GPL-2.0 OR MIT` (a comment only, kernel not rebuilt).
+- Not verified: the licence of each fetched project was written from memory except ScaleRF's, which was read from their repository today. Pin locations come from ScaleRF's schematic, published as "source-available for debugging, education, and academic research"; whether they mind is theirs to say. This is not legal advice. Not committed.

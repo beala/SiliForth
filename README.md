@@ -143,6 +143,7 @@ Everything loaded onto the FPGA is volatile. Nothing here writes flash, and a re
 - [Disk, network, display, sound and keyboard](#disk-network-display-sound-and-keyboard)
 - [Build and test](#build-and-test)
 - [Factory safeguards](#factory-safeguards)
+- [Licences](#licences)
 
 [FORTH.md](FORTH.md) is the language reference. [IDEAS.md](IDEAS.md) has the architecture notes, [PROGRESS.md](PROGRESS.md) the full log of what was tried and measured.
 
@@ -345,3 +346,22 @@ On the board, `./run-linux.sh shell-test`, `reload-test` and `freeze-test` run b
 The wrapper is specific to this initialized QuadRF 25F and its existing factory installation. Consult the [Rev 3.5 schematic](https://scalerf.com/docs/QuadRF_schematics.pdf) and [QuadRF sources](https://github.com/ScaleRF/QuadRF). The RF standby sequence, cooling guard and inactive pin assignments are adapted from the sibling slot/fpga/quadrf project. The transceiver enable is strapped high. **Never cold-start the test image or send the DSI pattern into stock SDR logic.** Use the wrapper from a trusted directory with the matching, freshly built SRAM SVF. Do not install a custom image at boot.
 
 The wrapper checks the installed factory SVF digest, pauses an active GUI, refuses busy streams, requests and checks TX standby, temporarily boosts cooling, unloads CSI for the GPIO TAP and programs SRAM. The Linux branch loads a temporary copy of the CSI driver from /tmp. The stock loader unloads it when restoring the original image. During cleanup the installed loader restores the original FPGA configuration and the wrapper checks TX standby and the digest before restarting the GUI. The fan guard releases after 120 seconds. The wrapper does not repeat radio calibration or preserve transient radio settings. A normal reboot restores factory startup. If restoration fails, leave the GUI stopped and reboot. No flash, OTP or boot changes are required.
+
+## Licences
+
+Everything in this repository is under the [MIT licence](LICENSE). It contains no third-party code and no built images. The build scripts fetch what they need, pinned to a version, and each piece keeps its own licence:
+
+| Fetched by | What | Licence |
+|---|---|---|
+| `rtl/fetch.sh` | VexRiscv SMP core, generated Verilog | MIT |
+| `sw/build.sh` | Linux 6.12 | GPL-2.0 |
+| `sw/build.sh` | OpenSBI, the LiteX VexRiscv branch | BSD-2-Clause |
+| `sw/busybox.sh` | BusyBox 1.37.0 | GPL-2.0 |
+| `sw/busybox.sh` | musl 1.2.5 | MIT |
+| `sw/dropbear.sh` | Dropbear | MIT-style |
+| `web/deploy.sh` | xterm.js | MIT |
+| `linux/prepare-pi.sh` | ScaleRF's CSI kernel driver, copied from the QuadRF's own installed sources and patched on the Pi | GPL-2.0 |
+
+- The three guest drivers, `sw/qr_net.c`, `sw/qr_disk.c` and `sw/qr_fabric.c`, are compiled into Linux, so they are offered under GPL-2.0 or MIT at your choice.
+- A kernel, BusyBox or CSI module you build from this is a GPL work. If you pass a built image on, pass on its source as the GPL requires.
+- No FPGA design or bitstream of ScaleRF's is used or included. The factory image is only checked by its digest and reloaded from where the QuadRF's installer put it. The pin locations in `board/` come from ScaleRF's published Rev 3.5 schematic.

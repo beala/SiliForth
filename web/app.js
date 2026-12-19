@@ -237,6 +237,9 @@ drawDisplay()
 let sound=null,soundAt=null,soundNext=0,soundSeen=[]
 $('listen').onclick=()=>{
   if(sound){sound.close();sound=null;$('listen').setAttribute('aria-pressed',false);$('soundInfo').textContent='';return}
+  // On an iPhone the ring/silent switch mutes Web Audio unless the page
+  // says it is playing media.
+  if(navigator.audioSession)try{navigator.audioSession.type='playback'}catch(e){}
   sound=new AudioContext();soundAt=null;soundSeen=[]
   $('listen').setAttribute('aria-pressed',true)
   hear(sound)

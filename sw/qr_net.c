@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
 // Guest only. A network link whose other end is a tunnel device on the Pi.
 //
 // It rides on the disk's requests (sw/qr_disk.c): the Pi copies a packet
